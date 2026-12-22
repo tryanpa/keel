@@ -252,14 +252,21 @@ const BAR_VIEWS = {
         l => { if (s.out) { left.textContent = l < 0 ? "+" + mmss(-l) : mmss(l); left.className = "mono " + tone(l, s.duration); } }];
     }},
 };
-const barState = {view: "time", since: 0, key: null, tick: null, paused: store.get("bar-paused") === "1", hold: false};
+const barState = {view: "time", since: 0, key: null, tick: null, shown: null, paused: store.get("bar-paused") === "1", hold: false};
+// A new view slides in as the old one slides out, or just appears for someone who has asked their computer for less motion.
+function slideBar(old, main, back) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { old.classList.add("leaving"); queueMicrotask(() => old.remove()); return; }
+  old.classList.add("leaving"); old.inert = true;
+  old.style.animationName = back ? "bar-out-right" : "bar-out-left"; main.style.animationName = back ? "bar-in-left" : "bar-in-right";
+  old.addEventListener("animationend", () => old.remove());
+}
 function drawBar(s, left) {
   const el = $("status"), b = barState, chosen = Object.keys(BAR_VIEWS).filter(k => s.settings["footer_" + k] === "on");
   let views = chosen.filter(k => BAR_VIEWS[k].when(s));
   if (chosen.length && !views.length) views = ["time"];      // e.g. only attendance is chosen, and it isn't needed right now
   const every = +s.settings.footer_seconds;
-  if (!views.length) { if (b.key !== "") { b.key = ""; setKids(el, "Admin"); el.classList.remove("info"); } return; }
-  const go = k => { b.view = k; b.since = Date.now(); };
+  if (!views.length) { if (b.key !== "") { b.key = ""; b.shown = null; setKids(el, "Admin"); el.classList.remove("info"); } return; }
+  const go = (k, back) => { b.view = k; b.since = Date.now(); b.back = !!back; };
   if (!views.includes(b.view)) go(views[0]);
   else if (every && !b.paused && !b.hold && Date.now() - b.since >= every * 1000) go(views[(views.indexOf(b.view) + 1) % views.length]);
   const v = BAR_VIEWS[b.view], key = JSON.stringify([b.view, views, every, b.paused, v.key(s)]);
@@ -269,9 +276,12 @@ function drawBar(s, left) {
     const [kids, tick] = v.build(s);
     b.tick = tick;
     el.classList.add("info");
-    setKids(el, h("div", {class: "bar-main"}, kids), views.length < 2 ? null : h("div", {class: "bar-nav"},
+    const main = h("div", {class: "bar-main"}, kids), old = b.shown && b.shown !== b.view ? el.querySelector(".bar-main:not(.leaving)") : null;
+    b.shown = b.view;
+    if (old) slideBar(old, main, b.back);
+    setKids(el, h("div", {class: "bar-window"}, old, main), views.length < 2 ? null : h("div", {class: "bar-nav"},
       views.map(k => h("button", {type: "button", class: "bdot" + (k === b.view ? " on" : ""), "data-k": k, "aria-label": BAR_VIEWS[k].label, title: BAR_VIEWS[k].label, "aria-pressed": String(k === b.view),
-        onclick: () => { go(k); drawBar(latest, window.leftNow); }})),
+        onclick: () => { go(k, views.indexOf(k) < views.indexOf(b.view)); drawBar(latest, window.leftNow); }})),
       every ? h("button", {type: "button", class: "bplay" + (b.paused ? " paused" : ""), "data-k": "pause", title: b.paused ? "Play" : "Pause",
         "aria-label": b.paused ? "Play: change views by itself" : "Pause: stay on this view", onclick: () => {
         b.paused = !b.paused; b.since = Date.now(); store.set("bar-paused", b.paused ? "1" : ""); drawBar(latest, window.leftNow);

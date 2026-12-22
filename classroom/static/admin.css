@@ -164,8 +164,12 @@ table.t{width:100%;border-collapse:collapse}
 [data-theme=memphis] .live .badge,[data-theme=memphis] .meter{border-radius:0}
 
 /* ---- the bar along the bottom */
-.footer.info{height:auto;min-height:84px;padding:10px 24px;justify-content:space-between;color:var(--text);letter-spacing:0;text-transform:none}
-.bar-main{flex:1;min-width:0;display:flex;align-items:center;gap:12px 32px}
+.footer.info{height:auto;min-height:90px;padding:10px 24px;justify-content:space-between;color:var(--text);letter-spacing:0;text-transform:none}
+.bar-window{flex:1;min-width:0;display:grid;align-items:center;overflow:hidden}
+.bar-window>.bar-main{grid-area:1/1;animation:.45s ease-in-out both}
+@keyframes bar-in-right{from{transform:translateX(100%)}}@keyframes bar-out-left{to{transform:translateX(-100%)}}
+@keyframes bar-in-left{from{transform:translateX(-100%)}}@keyframes bar-out-right{to{transform:translateX(100%)}}
+.bar-main{min-width:0;padding:3px;display:flex;align-items:center;gap:12px 32px}
 .bar-main .btn{text-decoration:none}
 .bar-main .label{font-size:.72rem;letter-spacing:.1em;color:var(--ink2)}
 .bi{min-width:0}.bt{margin-top:4px;font-size:1rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -194,4 +198,4 @@ table.t{width:100%;border-collapse:collapse}
 .checks{display:flex;flex-direction:column;gap:4px;margin-bottom:16px}
 .checks label{display:flex;align-items:flex-start;gap:12px;padding:8px 0;cursor:pointer;font-weight:700;font-size:.9rem}
 .checks input{width:18px;height:18px;margin:1px 0 0;flex:none}.checks small{display:block;margin-top:2px;color:var(--muted);font-weight:600;font-size:.78rem}
-@media (max-width:900px){.bar-main{flex-wrap:wrap}.footer.info{flex-wrap:wrap;padding:8px 16px;gap:6px}.bar-main{flex:1 1 100%;gap:6px 20px}.bar-main .meter{display:none}.bn,.bi{flex-basis:auto;max-width:100%}.bt{white-space:normal}.daymap li b{font-size:.72rem}.daymap li span{display:none}.live .big{font-size:4.5rem}}
+@media (max-width:900px){.bar-main{flex-wrap:wrap}.footer.info{flex-wrap:wrap;padding:8px 16px;gap:6px}.bar-window{flex:1 1 100%}.bar-main{gap:6px 20px}.bar-main .meter{display:none}.bn,.bi{flex-basis:auto;max-width:100%}.bt{white-space:normal}.daymap li b{font-size:.72rem}.daymap li span{display:none}.live .big{font-size:4.5rem}}
