@@ -139,7 +139,7 @@ table.t{width:100%;border-collapse:collapse}
 .meter i{display:block;height:100%;background:var(--green)}.meter i.amber{background:var(--amber)}.meter i.red{background:var(--red)}
 .parts{display:flex;flex-wrap:wrap;gap:6px}
 .parts button{flex:1 1 150px;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:0 16px;font:700 .88rem var(--head);color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:8px;cursor:pointer}
-.parts button:hover{border-color:var(--green)}.parts button:focus-visible,.bdot:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.parts button:hover{border-color:var(--green)}.parts button:focus-visible,.bdot:focus-visible,.bplay:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .parts button.on{background:var(--green);color:var(--on-green);border-color:var(--green)}
 .parts b{margin-left:10px;padding:3px 7px;border-radius:5px;background:var(--green-bg);color:var(--green);font-size:.72rem}
 .live .roll,.live .duo{flex:1 0 auto}
@@ -178,7 +178,11 @@ table.t{width:100%;border-collapse:collapse}
 .bdot{width:28px;height:36px;padding:0;border:0;background:none;cursor:pointer;display:grid;place-items:center}
 .bdot::before{content:"";width:11px;height:11px;border-radius:50%;border:2px solid var(--ink2);box-sizing:border-box}
 .bdot.on::before{background:var(--green);border-color:var(--green)}
-.bar-nav .btn{margin-left:8px;min-width:74px}
+/* two bars to pause, a triangle to play */
+.bplay{width:36px;height:36px;margin-left:4px;padding:0;border:0;background:none;color:var(--text);cursor:pointer;display:grid;place-items:center}
+.bplay i{width:12px;height:14px;border:solid currentColor;border-width:0 4px;box-sizing:border-box}
+.bplay.paused i{width:0;height:0;border-style:solid;border-width:8px 0 8px 13px;border-color:transparent transparent transparent currentColor;margin-left:3px}
+.bplay:hover{color:var(--green)}
 .daymap{flex:1;min-width:0;list-style:none;display:flex;gap:5px;margin:0;padding:0}
 .daymap li{position:relative;flex:1 1 0;min-width:0;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--panel2);overflow:hidden;font-size:.82rem}
 .daymap li>*{position:relative;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

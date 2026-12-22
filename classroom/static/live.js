@@ -272,9 +272,10 @@ function drawBar(s, left) {
     setKids(el, h("div", {class: "bar-main"}, kids), views.length < 2 ? null : h("div", {class: "bar-nav"},
       views.map(k => h("button", {type: "button", class: "bdot" + (k === b.view ? " on" : ""), "data-k": k, "aria-label": BAR_VIEWS[k].label, title: BAR_VIEWS[k].label, "aria-pressed": String(k === b.view),
         onclick: () => { go(k); drawBar(latest, window.leftNow); }})),
-      every ? h("button", {type: "button", class: "btn sm", "data-k": "pause", onclick: () => {
+      every ? h("button", {type: "button", class: "bplay" + (b.paused ? " paused" : ""), "data-k": "pause", title: b.paused ? "Play" : "Pause",
+        "aria-label": b.paused ? "Play: change views by itself" : "Pause: stay on this view", onclick: () => {
         b.paused = !b.paused; b.since = Date.now(); store.set("bar-paused", b.paused ? "1" : ""); drawBar(latest, window.leftNow);
-      }}, b.paused ? "Play" : "Pause") : null));
+      }}, h("i")) : null));
     if (focused) { const f = el.querySelector(`[data-k="${focused}"]`); if (f) f.focus(); }
   }
   if (b.tick) b.tick(left);
