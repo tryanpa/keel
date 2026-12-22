@@ -44,7 +44,7 @@ the PIN-protected admin endpoints return them. In the admin pages IDs are masked
 
 1. **Bell Schedules** in the admin site: replace the sample times with yours. Attendance and the pass hours both depend on this.
 2. **Roster**: import your CSV. A student in two of your classes is listed once for each.
-3. **Settings**: choose which procedures are on, the tardy rules, and the look (Standard or Memphis).
+3. **Settings**: choose which procedures are on, the tardy rules, and the theme (Standard or Memphis).
 4. Check the computer's clock and time zone. A Pi that is unplugged with no network or clock battery loses the time.
 
 ## Attendance
@@ -107,7 +107,9 @@ Pass Data) and **Setup** (Roster, Bell Schedules, Pass Bank, Settings).
 - **Pass Data**: totals, average / longest trip, over-time counts, trips per day, average length by day,
   time-of-day and per-period charts, and a sortable per-student table with a 12-week trend.
   Every chart has a **Table** view. Export per-student numbers to CSV.
-- **Settings**: **Procedures** (attendance and hall pass, on or off), attendance rules, when passes are open, the look, **How students ask for the pass** (tap names or scan ID cards), **Pass input** (Sensor or Simulator), **Simulator and test controls** (Show or Hide), **Pass length**, and **This computer** (Shut down / Restart) and countdown style (thick bar or pill), applied live.
+- **Settings**: one line per section, showing its current choice; click to open it. **Procedures** (attendance and hall pass, on or off),
+  **Attendance Rules**, **Student Interaction** (tap names or scan ID cards), **Pass Buffer** (when passes are closed), **Pass Length**, **Theme**,
+  **Countdown Style**, **Sensor and Testing** (sensor or simulator, test controls, sensor test) and **This Computer** (shut down / restart). Applied live.
   Simulator on = the kiosk shows Take pass / Return pass buttons and the real sensor is ignored; off = the
   sensor controls the pass and the buttons disappear. Switching back to Sensor catches up with where the pass
   really is. A computer with no sensor configured can't turn the simulator off. When `CLASSROOM_GPIO_PIN` is set,
@@ -141,7 +143,7 @@ Two students with the same name in one period are listed as `Name` and `Name (2)
 
 ## Hall pass by ID card (instead of tapping names)
 
-Admin **Settings → How students ask for the pass → Scan ID card** replaces tap-a-name with scanning the student's ID card.
+Admin **Settings → Student Interaction → Scan ID card** replaces tap-a-name with scanning the student's ID card.
 No sensor or physical pass is used in this mode (the Pass input card is dimmed).
 
 How a trip goes:
@@ -167,7 +169,7 @@ for QR codes. The kiosk only listens while it is the open window (the display an
 accepts a scan that ends in Enter or Tab, or with no ending at all (a short pause means the scan is finished).
 If a QR code holds more than the number (for example a web address), the server accepts it as long as it contains
 exactly one known student ID. Keep the Pi's keyboard layout on US, since scanners send US key codes. To test with no scanner,
-set **Simulator and test controls** to **Show**: the kiosk footer then has a box where you can type an ID.
+set **Settings → Sensor and Testing → Test controls** to **Show**: the kiosk footer then has a box where you can type an ID.
 
 What scanning does and doesn't prove: it shows someone has the card, not that they are the student. Cards can be lent or a
 barcode photographed, so it is better than tapping a name, not perfect. A student listed in more than one period is
@@ -263,20 +265,20 @@ The pin is read with its internal pull-up, so **docked = pin pulled to ground**.
   (pin 11). The Pi's pull-up lifts the output to 3.3 V, which is safe for the pin. It needs 4.5 V or more to run, so don't
   power it from 3.3 V.
 
-**Simulator and test controls:** set to **Hide** for the real classroom: the kiosk shows no Take pass / Return pass buttons or
+**Test controls** (Settings → Sensor and Testing): set to **Hide** for the real classroom: the kiosk shows no Take pass / Return pass buttons or
 type-an-ID box, and the server refuses simulator requests. **Show** is for testing. A fresh install on a Pi with a sensor starts
 on Sensor with the controls hidden; a laptop starts with them shown.
 
-**Pass length:** admin **Settings → Pass length** (1 to 60 minutes). It applies from the next trip: a student who is already out keeps
+**Pass length:** admin **Settings → Pass Length** (1 to 60 minutes). It applies from the next trip: a student who is already out keeps
 the length they started with, and each trip in the log remembers the length it was given.
 
-**Shut down / Restart:** admin **Settings → This computer**. For safety it only works when an admin PIN is set (otherwise anyone on
+**Shut down / Restart:** admin **Settings → This Computer**. For safety it only works when an admin PIN is set (otherwise anyone on
 the network could use it), and it needs a one-time rule on the Pi that lets the server's user run exactly `systemctl poweroff` and
 `systemctl reboot`. A fresh `./deploy/pi-install.sh` adds it. For an install you already have, run
 `./deploy/pi-install.sh --power-only` and then `sudo systemctl restart classroom`. On a Mac or any computer without that rule the
 buttons stay greyed out with a note saying why. A trip that is open when you shut down is kept in the log as "No return logged".
 
-**Sensor test:** admin **Settings → Sensor test** shows the sensor's live reading (docked / out), a count of changes,
+**Sensor test:** admin **Settings → Sensor and Testing** shows the sensor's live reading (docked / out), a count of changes,
 the shortest gap between changes and a list of recent readings. Lift and replace the pass a few times: each lift and
 each return should add exactly one row. Rows closer than half a second are flagged as flicker. It works on the Pi that
 has the sensor and keeps recording even while the simulator is on. (Changes shorter than 0.1 s are filtered out before
