@@ -26,6 +26,11 @@ CHOICES = {
     "hall_pass": ON_OFF,                          # procedure module: the pass, its queue and the pass bank
     "detention": ON_OFF,                          # attendance consequence: keep a detention list
     "theme": ("standard", "memphis"),
+    "footer_time": ON_OFF,                        # views of the bar along the bottom of the admin pages
+    "footer_attendance": ON_OFF,
+    "footer_day": ON_OFF,
+    "footer_passes": ON_OFF,
+    "footer_seconds": ("0", "5", "10", "20", "60"),   # how long each view stays; 0 = until the teacher clicks
 }
 # Numeric settings: (lowest, highest) whole number
 RANGES = {"bank_size": (1, 99),       # passes each student gets when banks refill
@@ -40,6 +45,7 @@ DEFAULTS = {"bar_style": "thick", "simulator": "on", "test_controls": "show", "i
             "call_timeout": "60", "max_trip_minutes": "30",
             "bank_enabled": "off", "passes_suspended": "off", "bank_size": "8", "late_grace": "30", "late_warnings": "1", "late_debit": "1",
             "attendance": "on", "hall_pass": "on", "detention": "off", "theme": "standard",
+            "footer_time": "on", "footer_attendance": "on", "footer_day": "on", "footer_passes": "off", "footer_seconds": "10",
             "pass_block_first": "10", "pass_block_last": "10", "on_time_minutes": "2", "tardy_absent_percent": "50"}
 MAX_UNKNOWN_SCANS = 20     # unrecognised scans per minute before scanning pauses (stops ID guessing)
 

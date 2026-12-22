@@ -33,6 +33,16 @@ def test_settings_save_and_reload(env):
     assert c2.get("/api/state").json()["settings"]["bar_style"] == "pill"
 
 
+def test_bottom_bar_settings(env):
+    c, _, p = env()
+    s = c.get("/api/state").json()["settings"]
+    assert [s["footer_" + k] for k in ("time", "attendance", "day", "passes", "seconds")] == ["on", "on", "on", "off", "10"]
+    assert c.put("/api/admin/settings", json={"footer_day": "off", "footer_seconds": "0"}).status_code == 200
+    assert c.put("/api/admin/settings", json={"footer_seconds": "7"}).status_code == 422
+    s = TestClient(create_app(PassState({}), **p)).get("/api/state").json()["settings"]
+    assert s["footer_day"] == "off" and s["footer_seconds"] == "0"
+
+
 def test_pin_protects_every_admin_route(env):
     c, _, _ = env("1234")
     assert c.get("/api/auth").json() == {"pin_required": True}

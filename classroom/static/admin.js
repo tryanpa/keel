@@ -141,107 +141,6 @@ window.addEventListener("hashchange", route);
 let resizeT = null;
 window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => (current.redraws || []).forEach(f => f()), 150); });
 
-// --------------------------------------------------------------------- Live
-views.live = async alive => {
-  const view = $("view");
-  const tWait = stat("Waiting"), tOut = stat("Out now"), tOver = stat("Time over"), tToday = stat("Trips today");
-  const outBody = h("div"), queueBody = h("div"), msg = h("span", {class: "help"});
-  const clearBtn = btn("Clear queue", async () => {
-    const n = latest ? latest.queue.length : 0;
-    if (!n || !confirm(`Remove all ${plural(n, "student")} from the queue?`)) return;
-    try { const r = await api("/api/admin/queue/clear", {method: "POST"}); msg.textContent = `Cleared ${r.cleared}.`; setTimeout(() => msg.textContent = "", 3000); }
-    catch (e) { msg.textContent = errText(e); }
-  }, "danger sm");
-  // Teacher override: add (or start) a student by name, e.g. a forgotten or lost ID card.
-  const roster = await getRoster();
-  if (!alive()) return;
-  const pSel = h("select", {"aria-label": "Period"}, periodKeys(roster.roster).map(p => h("option", {value: p}, "Period " + p)));
-  const nSel = h("select", {"aria-label": "Student"}), addMsg = h("span", {class: "help"});
-  const fillNames = () => nSel.replaceChildren(...(roster.roster[pSel.value] || []).map(x => h("option", {value: x.name}, x.name)));
-  pSel.onchange = fillNames; fillNames();
-  const doAdd = async start => {
-    try {
-      await api("/api/admin/queue/add", {method: "POST", body: {period: pSel.value, student: nSel.value, start}});
-      addMsg.textContent = start ? `Started ${nSel.value}.` : `Added ${nSel.value}.`;
-    } catch (e) { addMsg.textContent = errText(e); }
-    setTimeout(() => { addMsg.textContent = ""; }, 4000);
-  };
-  const startBtn = btn("Start trip now", () => doAdd(true));
-  const addCard = card("Add a student by name", addMsg);
-  addCard.append(h("div", {class: "body"}, h("div", {class: "help", style: "margin-bottom:12px"}, "For a forgotten or lost ID card. These trips are logged as added by a teacher."),
-    h("div", {class: "row"}, pSel, nSel, btn("Add to queue", () => doAdd(false), "primary"), startBtn)));
-  // The red switch: no passes for anyone until it is switched off. Saved, so it survives a restart.
-  const suspCard = h("div"), suspSet = async v => {
-    try { await api("/api/admin/settings", {method: "PUT", body: {passes_suspended: v}}); } catch (e) { alert(errText(e)); }
-  };
-  let suspKey = null;
-  const drawSusp = s => {
-    const on = s.settings.passes_suspended === "on";
-    if (on === suspKey) return;
-    suspKey = on;
-    suspCard.className = "kill" + (on ? " on" : "");
-    suspCard.replaceChildren(...(on ? [
-      h("div", {class: "kt"}, "All passes are suspended"),
-      h("div", {class: "help grow", style: "color:var(--red-ink)"}, "Every scan or tap gets \"All passes have been suspended. Please see your teacher.\" The line is paused."),
-      btn("Resume passes", () => suspSet("off"), "primary")] : [
-      h("div", {class: "kt"}, "Emergency stop"),
-      h("div", {class: "help grow"}, "Turns passes off for everyone until you turn them back on. A student who is already out can still return."),
-      btn("Suspend all passes", () => suspSet("on"), "stop")]));
-  };
-  const room = classCard(alive), passes = h("div");
-  view.append(h("h2", null, "Live"), h("div", {class: "lead"}, "Who is here, who is out and who is waiting right now"), room.el, passes);
-  passes.append(suspCard,
-    h("div", {class: "tiles"}, tWait.el, tOut.el, tOver.el, tToday.el),
-    card("Currently out").appendChild(outBody).parentNode,
-    card("Queue", msg, clearBtn).appendChild(queueBody).parentNode, addCard);
-  let outKey = null, qKey = "", sinceCell = null, leftCell = null, todayKey = "init";
-  async function refreshToday() {
-    try {
-      const d = await api("/api/admin/stats?" + qs(rangeOf({preset: "today"})));
-      if (alive()) tToday.set(String(d.overall.trips), d.overall.over ? `${d.overall.over} over time` : "none over time");
-    } catch (e) { /* tile stays as is */ }
-  }
-  current.onState = (s, left) => {
-    room.onState(s);
-    passes.hidden = !passOn(s);
-    drawSusp(s);
-    tWait.set(String(s.queue.length), s.queue.length ? `Next: ${s.queue[0].student}` : "Queue is empty");
-    tOut.set(s.out ? mmss(left) : "—", s.out ? s.out.student : "Pass available", s.out && left < 0 ? "red" : "");
-    tOver.set(s.out && left < 0 ? "+" + mmss(-left) : "—", "", s.out && left < 0 ? "red" : "");
-    const ok = s.out ? s.out.started_at + "|" + s.out.student : "";
-    if (ok !== outKey) {
-      outKey = ok;
-      if (s.out) {
-        sinceCell = h("td", {class: "mono"}, tstr(s.out.started_at)); leftCell = h("td", {class: "num"});
-        outBody.replaceChildren(table([{label: "Student"}, {label: "Period"}, {label: "Out since"}, {label: "Time left", num: true}, {label: ""}],
-          h("tr", null, h("td", {class: "name green"}, s.out.student), h("td", null, s.out.period ? "Period " + s.out.period : "—"), sinceCell, leftCell,
-            h("td", {class: "num"}, btn("Mark returned", async () => {
-              if (confirm("Mark the pass as returned? Use this only if the sensor missed it.")) try { await api("/api/admin/pass/return", {method: "POST"}); } catch (e) { alert(errText(e)); }
-            }, "sm")))));
-      } else outBody.replaceChildren(empty("The pass is available."));
-    }
-    if (s.out && leftCell) { leftCell.textContent = left < 0 ? "+" + mmss(-left) : mmss(left); leftCell.style.color = left < 0 ? "var(--over)" : ""; }
-    const qk = JSON.stringify([s.queue, !!s.out, s.settings.identify]);
-    startBtn.disabled = !!s.out;
-    if (qk !== qKey) {
-      qKey = qk;
-      clearBtn.disabled = !s.queue.length;
-      queueBody.replaceChildren(s.queue.length ? table([{label: "#", num: true}, {label: "Student"}, {label: "Period"}, {label: ""}],
-        s.queue.map((q, i) => h("tr", null, h("td", {class: "num mono"}, i + 1), h("td", {class: "name"}, q.student), h("td", null, "Period " + q.period),
-          h("td", {class: "num"},
-            s.settings.identify === "scan" && !s.out ? [btn("Start now", async () => {
-              try { await api("/api/admin/queue/start", {method: "POST", body: {period: q.period, student: q.student}}); } catch (e) { alert(errText(e)); }
-            }, "sm primary"), " "] : null,
-            btn("Remove", async () => {
-              try { await api(`/api/admin/queue/${encodeURIComponent(q.period)}/${encodeURIComponent(q.student)}`, {method: "DELETE"}); } catch (e) { alert(errText(e)); }
-            }, "sm"))))) : empty("Nobody is waiting."));
-    }
-    const tk = s.out ? s.out.started_at : "idle";
-    if (tk !== todayKey) { todayKey = tk; refreshToday(); }
-  };
-  if (latest) current.onState(latest, window.leftNow);
-};
-
 // ------------------------------------------------------------------- Roster
 views.roster = async alive => {
   const view = $("view");
@@ -786,6 +685,21 @@ views.settings = async alive => {
     group("", "theme", [
       ["standard", "Standard", "Calm, dark and high contrast", swatch("#1a1a1a", "#22b05a", "#d4860f", "#c0392b")],
       ["memphis", "Memphis", "Cream, black and bold primaries, from the CATSv3 dashboard", swatch("#f5f0e8", "#e8372a", "#ffd23f", "#2b4eff")]]));
+  // Tick boxes for the views of the bar along the bottom of these pages (see BAR_VIEWS in live.js).
+  const barBoxes = h("div", {class: "checks", role: "group", "aria-label": "What the bar shows"}, Object.entries(BAR_VIEWS).map(([k, v]) => {
+    const box = h("input", {type: "checkbox", onchange: async () => {
+      try { await api("/api/admin/settings", {method: "PUT", body: {["footer_" + k]: box.checked ? "on" : "off"}}); note("Saved", "okbox"); }
+      catch (e) { note(errText(e), "errbox"); box.checked = latest.settings["footer_" + k] === "on"; }
+    }});
+    groups.push(st => { box.checked = st.settings["footer_" + k] === "on"; });
+    return h("label", null, box, h("span", null, v.label, h("small", null, v.hint)));
+  }));
+  const bottomBar = section("Bottom Bar", c => {
+    const on = Object.keys(BAR_VIEWS).filter(k => c["footer_" + k] === "on").map(k => BAR_VIEWS[k].label);
+    return on.length ? on.join(", ") + (on.length > 1 && +c.footer_seconds ? ` · every ${c.footer_seconds} seconds` : "") : "Nothing chosen";
+  }, barBoxes,
+    selectRow("Change view", "footer_seconds", [["5", "Every 5 seconds"], ["10", "Every 10 seconds"], ["20", "Every 20 seconds"], ["60", "Every minute"], ["0", "Only when I click"]],
+      "The bar along the bottom of these pages. It waits while the mouse is over it, and has its own Pause button."));
   const countdown = section("Countdown Style", c => c.bar_style === "pill" ? "Pill" : "Thick bar",
     group("", "bar_style", [
       ["thick", "Thick bar", "Large digits with a thick progress bar beneath", h("div", {class: "prev col"}, h("div", {class: "d"}, "4:32"), h("div", {class: "b"}, h("i")))],
@@ -801,7 +715,7 @@ views.settings = async alive => {
       ["show", "Show", "For testing. Adds Take pass and Return pass buttons, and a box to type an ID"]]),
     sensor);
   view.append(h("h2", null, "Settings"), h("div", {class: "lead"}, "Click a section to open it. Changes save right away and apply to the kiosk and hallway display."),
-    procedures, rules, interaction, buffer, passLength, theme, countdown, testing,
+    procedures, rules, interaction, buffer, passLength, bottomBar, theme, countdown, testing,
     section("This Computer", () => "Shut down or restart", computerCard(alive)), msg);
   current.onState = s => {
     syncLength(s);
@@ -826,12 +740,14 @@ function showModules(s) {     // pages of a procedure that is off are hidden
   });
 }
 async function boot() {     // called once every page script has loaded
-  connect((s, left) => { latest = s; window.leftNow = left; setPill(s); showModules(s); if (current.onState) current.onState(s, left); });
+  let signedIn = false;
+  connect((s, left) => { latest = s; window.leftNow = left; setPill(s); showModules(s); if (signedIn) refreshToday(s); drawBar(s, left); if (current.onState) current.onState(s, left); });
   try {
     const a = await (await fetch("/api/auth")).json();
     $("pinNote").textContent = a.pin_required ? "Protected by the admin PIN." : "No admin PIN is set. Anyone on this network can open this page and see student IDs. Start the server with CLASSROOM_ADMIN_PIN to require one.";
     $("pinNote").classList.toggle("warn", !a.pin_required);
     if (a.pin_required && !PIN) await api("/api/admin/ping");
   } catch (e) { /* views report their own errors */ }
+  signedIn = true;
   route();
 }

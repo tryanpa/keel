@@ -1,53 +1,10 @@
 "use strict";
-// Attendance pages of the admin app: the class card on Live, Attendance, Trends, Detention and Bell Schedules.
+// Attendance pages of the admin app: Attendance, Trends, Detention and Bell Schedules.
 // Same rule as admin.js: every value goes into the page as text, never as HTML.
 
 const STATUS = {"on-time": ["On time", "ok"], "tardy": ["Tardy", "tardy"], "tardy-absent": ["Tardy-absent", "tardy"],
   "absent": ["Absent", "over"], "expected": ["Not yet", ""]};
 const statusBadge = s => badge(...STATUS[s]);
-
-// --------------------------------------------------- Live: who is in the room
-function classCard(alive) {
-  const title = h("div", {class: "label"}), body = h("div", {class: "body"});
-  const el = h("div", {class: "card", hidden: true}, h("header", null, title, h("a", {class: "btn sm", href: "#attendance", style: "text-decoration:none"}, "Open attendance")), body);
-  let key = null, day = null, out = null, on = false;
-  async function load() {
-    try { day = await api("/api/admin/attendance/day"); if (alive()) draw(); } catch (e) { /* the next change tries again */ }
-  }
-  const names = (label, rows, cls) => rows.length ? h("div", {style: "margin-top:16px"},
-    h("div", {class: "label", style: "margin-bottom:8px"}, `${label} (${rows.length})`),
-    h("div", {class: "names"}, rows.map(r => badge(r.name, cls)))) : null;
-  function draw() {
-    el.hidden = !on;
-    if (!day) return;
-    const cls = day.classes.find(c => c.period === day.current);
-    title.textContent = cls ? `${cls.name} · ${clockText(cls.start)} to ${clockText(cls.end)}` : "Attendance";
-    if (!cls) {
-      const next = day.classes.find(c => c.start * 1000 > Date.now());
-      setKids(body, h("div", {class: "help"}, !day.schedule ? "No bell schedule covers today, so there is no class to check in to."
-        : next ? `No class right now. Next: ${next.name} at ${clockText(next.start)}.` : "Classes are over for today."));
-      return;
-    }
-    const rows = day.students.filter(s => s.period === cls.period), pick = s => rows.filter(r => r.status === s);
-    const present = rows.filter(r => r.at || !["absent", "expected"].includes(r.status)).length;
-    const outNow = out && rows.some(r => r.name === out.student && out.period === r.period);
-    const tile = (label, v, sub, c) => { const t = stat(label); t.set(String(v), sub, c); return t.el; };
-    const late = [...pick("tardy"), ...pick("tardy-absent")], missing = pick("absent"), waiting = pick("expected");
-    setKids(body, h("div", {class: "tiles", style: "margin-bottom:0"},
-        tile("Here", present, `of ${rows.length}`, "green"), tile("Late", late.length, "", late.length ? "amber" : ""),
-        tile(waiting.length ? "Not here yet" : "Missing", waiting.length + missing.length, "", missing.length ? "red" : ""),
-        passOn(latest) ? tile("Out on a pass", outNow ? 1 : 0, outNow ? out.student : "") : null),
-      names("Missing", missing, "over"), names("Not here yet", waiting, ""), names("Late", late, "tardy"));
-  }
-  current.timer = setInterval(() => { if (on) load(); }, 30000);
-  return {el, onState(s) {
-    on = attendanceOn(s); out = s.out;
-    const k = JSON.stringify([on, s.attendance_version, s.class, s.roster, s.settings.on_time_minutes]), o = s.out ? s.out.started_at : 0;
-    if (k !== key) { key = k; el.hidden = !on; if (on) load(); }
-    else if (o !== el._out) draw();
-    el._out = o;
-  }};
-}
 
 // --------------------------------------------------------------- Attendance
 const fAtt = {date: "", period: null, status: "", q: ""};
