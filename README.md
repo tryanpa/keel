@@ -24,6 +24,10 @@ kiosk, display and admin addresses. To change settings, copy `.env.example` to `
     pip install -r requirements.txt
     uvicorn classroom.app:app --host 0.0.0.0 --port 8000
 
+**Trying it after school:** `venv/bin/python tools/practice.py` (Windows: `venv\Scripts\python tools\practice.py`) runs a practice
+school day that starts now, on http://localhost:8001/admin.html. Classes last 12 minutes, and made-up students scan in, take the pass and
+come back. It keeps its own data, so your real students and records aren't touched. Add `--no-students` to do the scanning yourself.
+
 | Page | URL |
 |---|---|
 | Kiosk (simulator buttons appear when the simulator is on) | `http://<host>:8000/` |
