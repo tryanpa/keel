@@ -1,62 +1,67 @@
 import asyncio
-import csv
-import io
 import json
 import os
 import secrets
 import shutil
-from datetime import date, datetime
+from datetime import datetime
+from html import escape
 from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import power
+from . import branding, power
+from .attendance import Attendance
+from .attendance_api import attendance_routes, check_in_message
 from .bank import Bank
 from . import roster as rosterlib
 from . import stats
-from .db import TripLog
+from .db import TripLog, open_records
+from .exports import csv_response as _csv_response, safe as _safe
+from .scanning import handle_scan
+from .schedule import Schedules
 from .sensor import SensorMonitor
 from .state import DEFAULT_DURATION, PassState
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = Path(__file__).parent / "static"
+PAGES = ("admin", "combo", "display", "kiosk")
 MAX_CSV_BYTES = 2_000_000
-
-
-def _safe(cell) -> str:
-    """Stop spreadsheet apps from running a name like '=SUM(...)' as a formula."""
-    s = "" if cell is None else str(cell)
-    return "'" + s if s[:1] in "=+-@\t\r" else s
 
 
 def _fmt_time(ts: Optional[float]) -> str:
     return datetime.fromtimestamp(ts).strftime("%H:%M:%S") if ts else ""
 
 
-def _csv_response(name: str, header, rows) -> Response:
-    buf = io.StringIO()
-    w = csv.writer(buf)
-    w.writerow(header)
-    w.writerows(rows)
-    return Response("﻿" + buf.getvalue(), media_type="text/csv",
-                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
-
-
 BLOCKED = {"paused": "your pass privilege is on hold", "no_passes": "you have no passes left"}
 SUSPENDED_MESSAGE = "All passes have been suspended. Please see your teacher."
 
 
-def block_message(name: str, reason: str) -> str:
+def clock_text(ts: float) -> str:
+    return datetime.fromtimestamp(ts).strftime("%I:%M %p").lstrip("0")
+
+
+def closed_message(window: Optional[dict]) -> str:
+    """Passes are closed in the first and last minutes of class."""
+    if window and window["opens_at"]:
+        return f"Passes open at {clock_text(window['opens_at'])}."
+    return f"Passes are closed for the last {window['minutes']} minutes of class." if window else "Passes are closed right now."
+
+
+def block_message(name: str, reason: str, window: Optional[dict] = None) -> str:
     if reason == "suspended":
         return SUSPENDED_MESSAGE
+    if reason == "pass_off":
+        return "Hall passes are turned off. Please see your teacher."
+    if reason == "closed":
+        return f"{name}: {closed_message(window)}"
     return f"{name}, {BLOCKED[reason]}. Please see your teacher."
 
 
-def scan_message(r: dict) -> str:
+def scan_message(r: dict, window: Optional[dict] = None) -> str:
     """Words for the kiosk after a scan. Never includes the ID."""
     name = r.get("student", "")
     code = r["result"]
@@ -67,8 +72,8 @@ def scan_message(r: dict) -> str:
     if code == "returned":
         s = r["seconds"]
         return f"Welcome back, {name}. Trip time {s // 60}:{s % 60:02d}" + (" (over time)." if r["over"] else ".")
-    if code in BLOCKED or code == "suspended":
-        return block_message(name, code)
+    if code in BLOCKED or code in ("suspended", "closed"):
+        return block_message(name, code, window)
     if code == "queued":
         return f"{name}: you are #{r['position']} in line."
     if code == "waiting":
@@ -79,45 +84,63 @@ def scan_message(r: dict) -> str:
         return "ID not recognized. Please see your teacher."
     if code == "rate_limited":
         return "Too many unrecognized scans. Please wait a minute or see your teacher."
-    return "Scanning is not turned on."
+    return check_in_message(r, clock_text) or "Scanning is not turned on."
 
 
 def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] = None,
-               log: Optional[TripLog] = None, roster_path: Optional[Path] = None) -> FastAPI:
+               log: Optional[TripLog] = None, roster_path: Optional[Path] = None,
+               schedules: Optional[Schedules] = None) -> FastAPI:
     owns_state = state is None
     if state is None:
-        data = Path(os.environ.get("DESOTO_DATA", ROOT / "data"))
+        data = Path(os.environ.get("CLASSROOM_DATA", ROOT / "data"))
         data.mkdir(parents=True, exist_ok=True)
-        roster_path = Path(os.environ.get("DESOTO_ROSTER", data / "roster.json"))
+        roster_path = Path(os.environ.get("CLASSROOM_ROSTER", data / "roster.json"))
         if not roster_path.exists():  # first run: seed from the sample roster
             shutil.copy(ROOT / "roster.sample.json", roster_path)
-        state = PassState({}, int(os.environ.get("DESOTO_SECONDS", DEFAULT_DURATION)))
+        state = PassState({}, int(os.environ.get("CLASSROOM_SECONDS", DEFAULT_DURATION)))
         state.set_roster(rosterlib.normalize_roster(json.loads(roster_path.read_text())))
-        settings_path = Path(os.environ.get("DESOTO_SETTINGS", data / "settings.json"))
-        log = TripLog(data / "trips.db")
+        settings_path = Path(os.environ.get("CLASSROOM_SETTINGS", data / "settings.json"))
+        log = open_records(data)
+        schedule_path = data / "schedules.json"
+        if not schedule_path.exists():
+            shutil.copy(ROOT / "schedules.sample.json", schedule_path)
+        schedules = Schedules(schedule_path)
     if log is not None:
         state.log = log
         state.bank = Bank(log)
-    default_seconds = state.duration   # from DESOTO_SECONDS; a length chosen in Settings overrides it
+    attendance = None
+    if log is not None:
+        attendance = Attendance(log, schedules or Schedules(), lambda: state.settings, state.roster_full, lambda: state.clock())
+        state.window = attendance.pass_window
+    default_seconds = state.duration   # from CLASSROOM_SECONDS; a length chosen in Settings overrides it
     saved = json.loads(settings_path.read_text()) if settings_path and settings_path.exists() else {}
     for k, v in saved.items():
         state.set_setting(k, v)
     if owns_state:
-        state.sensor_configured = bool(os.environ.get("DESOTO_GPIO_PIN"))
+        state.sensor_configured = bool(os.environ.get("CLASSROOM_GPIO_PIN"))
         if "simulator" not in saved and state.sensor_configured:
             state.set_setting("simulator", "off")  # a real install starts on the sensor
         if "test_controls" not in saved and state.sensor_configured:
             state.set_setting("test_controls", "hide")  # and starts with the test controls hidden
-    admin_pin = os.environ.get("DESOTO_ADMIN_PIN")
+    admin_pin = os.environ.get("CLASSROOM_ADMIN_PIN")
 
-    app = FastAPI(title="Desoto")
+    app = FastAPI(title=branding.APP_NAME)
     app.state.pass_state = state
+    app.state.attendance = attendance
     clients: dict = {}   # websocket -> "kiosk" or ""
+
+    def snapshot(kiosk: bool = False) -> dict:
+        """What every screen gets. Public, so attendance adds only which class is meeting and a change counter."""
+        s = state.snapshot(kiosk=kiosk)
+        cls = attendance.meeting() if attendance and attendance.on else None
+        s["class"] = {"period": cls.period, "name": cls.label, "start": cls.start.timestamp(), "end": cls.end.timestamp()} if cls else None
+        s["attendance_version"] = attendance.version if attendance else 0
+        return s
 
     async def broadcast() -> None:
         for ws, role in list(clients.items()):
             try:
-                await ws.send_json(state.snapshot(kiosk=(role == "kiosk")))
+                await ws.send_json(snapshot(kiosk=(role == "kiosk")))
             except Exception:
                 clients.pop(ws, None)
 
@@ -130,11 +153,14 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
             asyncio.ensure_future(broadcast())
 
     async def ticker() -> None:
-        """Once a second: skip students who don't scan when called, close runaway trips."""
+        """Once a second: skip students who don't scan when called, close runaway trips, notice the bell."""
+        last = None
         while True:
             await asyncio.sleep(1)
             try:
-                if state.tick():
+                meeting = attendance.meeting() if attendance else None
+                bell, last = meeting != last, meeting
+                if state.tick() or bell:
                     await broadcast()
             except Exception:  # keep the clock running whatever happens
                 pass
@@ -148,7 +174,7 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
     @app.on_event("startup")
     async def startup() -> None:
         app.state.ticker = asyncio.ensure_future(ticker())
-        pin = os.environ.get("DESOTO_GPIO_PIN")
+        pin = os.environ.get("CLASSROOM_GPIO_PIN")
         if pin:
             from .sensor import GpioHallSensor
             app.state.sensor = GpioHallSensor(int(pin), on_sensor)
@@ -171,7 +197,7 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
 
     @app.get("/api/state")
     def get_state():
-        return state.snapshot()
+        return snapshot()
 
     @app.post("/api/queue")
     async def join(who: Who):
@@ -179,12 +205,12 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
             raise HTTPException(403, "Students scan their ID card to join the queue")
         reason = state.blocked_reason((who.period, who.student))
         if reason:
-            return JSONResponse({"detail": block_message(who.student, reason), "reason": reason,
-                                 "message": block_message(who.student, reason)}, status_code=409)
+            message = block_message(who.student, reason, state.window())
+            return JSONResponse({"detail": message, "reason": reason, "message": message}, status_code=409)
         if not state.join(who.period, who.student):
             raise HTTPException(409, "Not on roster, already queued, or already out")
         await broadcast()
-        return state.snapshot()
+        return snapshot()
 
     @app.delete("/api/queue/{period}/{student}")
     async def leave(period: str, student: str):
@@ -193,7 +219,7 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
         if not state.leave(period, student):
             raise HTTPException(404, "Not in queue")
         await broadcast()
-        return state.snapshot()
+        return snapshot()
 
     @app.post("/api/sim/docked")
     async def simulate(body: Docked):
@@ -201,7 +227,7 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
         if not state.from_simulator(body.docked):
             raise HTTPException(403, "The simulator is not available (turned off, test controls hidden, or ID scan mode is on)")
         await broadcast()
-        return state.snapshot()
+        return snapshot()
 
     class Scan(BaseModel):
         id: str
@@ -210,18 +236,18 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
     async def scan(body: Scan):
         if len(body.id) > 200:
             raise HTTPException(422, "Too long")
-        r = state.scan(body.id)
+        r = handle_scan(state, attendance, body.id)
         if r["result"] == "scan_off":
             raise HTTPException(403, "ID scanning is turned off in Settings")
         await broadcast()
         status = 429 if r["result"] == "rate_limited" else 200
-        return JSONResponse({**r, "message": scan_message(r)}, status_code=status)
+        return JSONResponse({**r, "message": scan_message(r, state.window())}, status_code=status)
 
     @app.websocket("/ws")
     async def ws(socket: WebSocket):
         await socket.accept()
         clients[socket] = "kiosk" if socket.query_params.get("role") == "kiosk" else ""
-        await socket.send_json(state.snapshot(kiosk=(clients[socket] == "kiosk")))
+        await socket.send_json(snapshot(kiosk=(clients[socket] == "kiosk")))
         try:
             while True:
                 await socket.receive_text()
@@ -262,6 +288,14 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
         scan_strict: Optional[str] = None
         call_timeout: Optional[str] = None
         max_trip_minutes: Optional[str] = None
+        attendance: Optional[str] = None
+        hall_pass: Optional[str] = None
+        detention: Optional[str] = None
+        theme: Optional[str] = None
+        pass_block_first: Optional[str] = None
+        pass_block_last: Optional[str] = None
+        on_time_minutes: Optional[str] = None
+        tardy_absent_percent: Optional[str] = None
 
     @admin.put("/settings")
     async def put_settings(body: Setting):
@@ -269,15 +303,22 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
         if not changes:
             raise HTTPException(422, "Nothing to change")
         if changes.get("simulator") == "off" and not state.sensor_configured:
-            raise HTTPException(409, "No sensor is configured (set DESOTO_GPIO_PIN), so nothing could take the pass")
+            raise HTTPException(409, "No sensor is configured (set CLASSROOM_GPIO_PIN), so nothing could take the pass")
         if "identify" in changes and changes["identify"] != state.settings["identify"] and state.out:
             raise HTTPException(409, "Finish the trip in progress (Mark returned) before changing how students identify")
+        after = {**state.settings, **changes}
+        if after["attendance"] == "off" and after["hall_pass"] == "off":
+            raise HTTPException(409, "Leave at least one procedure on")
+        if changes.get("hall_pass") == "off" and state.out:
+            raise HTTPException(409, "Finish the trip in progress (Mark returned) before turning hall passes off")
         for k, v in changes.items():
             if not state.set_setting(k, v):
                 raise HTTPException(422, f"Invalid value for {k}")
-        if changes.get("identify") == "tap":  # back to the pass: catch up with the sensor if it is in charge
+        if changes.get("hall_pass") == "off":
+            state.clear_queue()
+        if changes.get("identify") == "tap" or changes.get("hall_pass") == "on":  # back to the pass: catch up with the sensor if it is in charge
             sensor = getattr(app.state, "sensor", None)
-            if sensor is not None and not state.simulator_on:
+            if sensor is not None and not state.simulator_on and not state.scan_mode:
                 state.set_docked(sensor.docked)
         if changes.get("simulator") == "off":
             sensor = getattr(app.state, "sensor", None)
@@ -286,7 +327,7 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
         if settings_path:
             data = dict(state.settings)
             if data.get("pass_seconds") == str(default_seconds):
-                data.pop("pass_seconds")   # still the DESOTO_SECONDS default: let that setting keep working
+                data.pop("pass_seconds")   # still the CLASSROOM_SECONDS default: let that setting keep working
             settings_path.write_text(json.dumps(data))
         await broadcast()
         return state.settings
@@ -306,7 +347,7 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
     @admin.get("/system")
     def system_info():
         if not admin_pin:
-            return {"can_power": False, "why": "Set an admin PIN (DESOTO_ADMIN_PIN) to turn this on."}
+            return {"can_power": False, "why": "Set an admin PIN (CLASSROOM_ADMIN_PIN) to turn this on."}
         if not power.available():
             return {"can_power": False, "why": "Not available on this computer. On the Pi, run ./deploy/pi-install.sh --power-only."}
         return {"can_power": True, "why": ""}
@@ -316,7 +357,7 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
         if action not in power.ACTIONS:
             raise HTTPException(404, "Unknown action")
         if not admin_pin:  # never let an open admin page power the computer off
-            raise HTTPException(403, "Set an admin PIN (DESOTO_ADMIN_PIN) before using this")
+            raise HTTPException(403, "Set an admin PIN (CLASSROOM_ADMIN_PIN) before using this")
         if not body.confirm:
             raise HTTPException(422, "Confirmation required")
         if not power.available():
@@ -344,28 +385,28 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
         elif not state.join(body.period, body.student, "teacher"):
             raise HTTPException(409, "Not on the roster, already in the queue, or already out")
         await broadcast()
-        return state.snapshot()
+        return snapshot()
 
     @admin.post("/queue/start")
     async def admin_start(body: AddToQueue):
         if not state.start_now(body.period, body.student):
             raise HTTPException(409, "The pass is not free, or that student is not on the roster")
         await broadcast()
-        return state.snapshot()
+        return snapshot()
 
     @admin.delete("/queue/{period}/{student}")
     async def admin_remove(period: str, student: str):
         if not state.leave(period, student):
             raise HTTPException(404, "Not in queue")
         await broadcast()
-        return state.snapshot()
+        return snapshot()
 
     @admin.post("/pass/return")
     async def return_pass():
         if not state.return_pass():
             raise HTTPException(409, "The pass is not out")
         await broadcast()
-        return state.snapshot()
+        return snapshot()
 
     # roster
     @admin.get("/roster")
@@ -457,7 +498,7 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
                 _safe(r["student_id"]), _fmt_time(r["out_at"]), _fmt_time(r["in_at"]),
                 "" if r["seconds"] is None else round(r["seconds"] / 60, 2), round(r["allowed"] / 60, 2),
                 "yes" if r["over"] else "no", r["status"], r["source"], r["method"]])
-        return _csv_response("desoto-activity.csv",
+        return _csv_response("pass-activity.csv",
                              ["Date", "Period", "Name", "Student ID", "Out", "In", "Minutes", "Allowed minutes",
                               "Over time", "Status", "Ended by", "Identified by"], data)
 
@@ -478,7 +519,7 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
                  round(s["over_seconds"] / 60, 2),
                  datetime.fromtimestamp(s["last_out"]).strftime("%Y-%m-%d %H:%M") if s["last_out"] else ""]
                 for s in data["students"]]
-        return _csv_response("desoto-student-data.csv",
+        return _csv_response("pass-student-data.csv",
                              ["Period", "Name", "Student ID", "Trips", "Total minutes", "Average minutes",
                               "Longest minutes", "Over-time trips", "Minutes over", "Last trip"], rows)
 
@@ -571,15 +612,37 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
     @admin.get("/bank.csv")
     def bank_csv():
         rows = need_bank().students(state.roster_full(), int(state.settings["bank_size"]))
-        return _csv_response("desoto-pass-bank.csv", ["Period", "Name", "Student ID", "Passes left", "Late returns", "Status", "Note"],
+        return _csv_response("pass-bank.csv", ["Period", "Name", "Student ID", "Passes left", "Late returns", "Status", "Note"],
                              [[_safe(r["period"]), _safe(r["name"]), _safe(r["id"]), r["remaining"], r["lates"],
                                "on hold" if r["hold"] else "active", _safe(r["note"])] for r in rows])
 
+    if attendance is not None:
+        attendance_routes(admin, attendance, known, broadcast)
     app.include_router(admin)
 
-    @app.get("/")
+    def page(name: str) -> HTMLResponse:
+        html = (STATIC / name).read_text(encoding="utf-8").replace("{{APP_NAME}}", escape(branding.APP_NAME))
+        return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/", include_in_schema=False)
     def index():
-        return FileResponse(STATIC / "kiosk.html")
+        return page("kiosk.html")
+
+    @app.get("/{name}.html", include_in_schema=False)
+    def html_page(name: str):
+        if name not in PAGES:
+            raise HTTPException(404, "No such page")
+        return page(f"{name}.html")
+
+    # The addresses CATSv3 used, so old bookmarks keep working.
+    @app.get("/kiosk", include_in_schema=False)
+    def old_kiosk():
+        return RedirectResponse("/")
+
+    @app.get("/dashboard", include_in_schema=False)
+    @app.get("/admin", include_in_schema=False)
+    def old_admin():
+        return RedirectResponse("/admin.html")
 
     app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")
     return app

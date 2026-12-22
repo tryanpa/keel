@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Desoto Split Screen</title>
+<title>{{APP_NAME}} Split Screen</title>
 <!--
   One page for a single tall screen: hallway display on top, kiosk underneath.
     combo.html                    side-up, 50/50 (a normal landscape screen)
@@ -44,5 +44,5 @@ const focusKiosk = () => { try { bottom.contentWindow.focus(); } catch (e) {} };
 bottom.addEventListener("load", focusKiosk); addEventListener("focus", focusKiosk);
 setInterval(() => { if (document.activeElement !== bottom) focusKiosk(); }, 2000);
 document.addEventListener("keydown", e => bottom.contentWindow.postMessage(
-  {desoto: "key", key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey}, location.origin));
+  {relay: "key", key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey}, location.origin));
 </script>

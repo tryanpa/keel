@@ -1,8 +1,8 @@
 import json
 import sqlite3
 
-from desoto.db import TripLog
-from desoto.state import MAX_UNKNOWN_SCANS, PassState
+from classroom.db import TripLog
+from classroom.state import MAX_UNKNOWN_SCANS, PassState
 
 ROSTER = {"1": [{"name": "Ava", "id": "1001"}, {"name": "Ben", "id": "1002"}, {"name": "Cy", "id": "1003"}],
           "2": [{"name": "Dee", "id": "2001"}]}

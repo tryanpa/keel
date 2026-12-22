@@ -1,6 +1,6 @@
 """Shut down / restart the computer from the admin page (Linux only, through one narrow sudo rule).
 
-deploy/pi-install.sh adds /etc/sudoers.d/desoto-power, which lets the Desoto service's user run exactly
+deploy/pi-install.sh adds /etc/sudoers.d/classroom-power, which lets the server's user run exactly
 `systemctl poweroff` and `systemctl reboot` without a password, and nothing else.
 """
 import os

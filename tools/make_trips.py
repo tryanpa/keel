@@ -1,9 +1,9 @@
 """Fill a trip log with fake history so the Data and Activity pages can be judged at scale.
 
     python tools/make_trips.py --roster rosters/scale-test.json --days 30 --reset
-    DESOTO_ROSTER=rosters/scale-test.json uvicorn desoto.app:app
+    CLASSROOM_ROSTER=rosters/scale-test.json uvicorn classroom.app:app
 
-Writes data/trips.db (or $DESOTO_DATA/trips.db). Fake data only: do not run on a real log without --reset awareness.
+Writes data/records.db (or $CLASSROOM_DATA/records.db). Fake data only: do not run on a real log without --reset awareness.
 """
 import argparse
 import json
@@ -14,8 +14,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from desoto.db import TripLog  # noqa: E402
-from desoto.roster import normalize_roster  # noqa: E402
+from classroom.db import TripLog  # noqa: E402
+from classroom.roster import normalize_roster  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--roster", default="rosters/scale-test.json")
@@ -24,9 +24,9 @@ ap.add_argument("--seed", type=int, default=1)
 ap.add_argument("--reset", action="store_true", help="delete the existing log first")
 args = ap.parse_args()
 
-data = Path(os.environ.get("DESOTO_DATA", Path(__file__).resolve().parent.parent / "data"))
+data = Path(os.environ.get("CLASSROOM_DATA", Path(__file__).resolve().parent.parent / "data"))
 data.mkdir(parents=True, exist_ok=True)
-db = data / "trips.db"
+db = data / "records.db"
 if args.reset and db.exists():
     db.unlink()
 log = TripLog(db)

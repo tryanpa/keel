@@ -1,0 +1,69 @@
+/* Shared design language. Every colour is a token here; a theme is a block that gives the tokens other values. */
+@import url("https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@500;700;800;900&family=Space+Mono:wght@400;700&display=swap");
+:root{
+ --bg:#1a1a1a;--panel:#222;--panel2:#2a2a2a;--border:#333;--text:#f0f0f0;--muted:#777;
+ --green:#22b05a;--green-bg:#1c2e24;--red:#c0392b;--red-bg:#3a2220;--amber:#d4860f;--amber-bg:#3a2f1a;--blue:#4596d6;--blue-bg:#1d2b38;
+ --green-line:#285c3b;--red-line:#5c2b27;--amber-line:#5a4516;--blue-line:#2a4a66;
+ --over:#e0533f;--red-ink:#ff8a7a;--amber-ink:#e9b44c;--on-green:#06210f;--ink2:#b8b8b8;--label:#8a8a8a;
+ --row:#262626;--rule:#2b2b2b;--grid:#303030;--axis:#8a8a8a;--tip:#101010;--choice:#16221b;
+ --head:"Montserrat",system-ui,-apple-system,"Segoe UI",sans-serif;
+ --mono:"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--head);display:flex;flex-direction:column}
+.topbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 36px;height:76px;background:var(--panel);border-bottom:1px solid var(--border)}
+.brand{font-weight:900;letter-spacing:.18em;font-size:1.05rem;text-transform:uppercase}
+.brand i{font-style:normal;color:var(--green);margin:0 .4em}
+.clock{font-family:var(--mono);font-size:1.7rem;letter-spacing:.08em}
+.pill{justify-self:end;display:flex;align-items:center;gap:10px;padding:8px 18px;border:1px solid var(--border);border-radius:999px;background:var(--bg);font-weight:700;font-size:.9rem}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--green)}
+.pill.out .dot{background:var(--red)}
+main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:safe center;padding:24px 36px;gap:28px;min-height:0;overflow-y:auto}
+.footer{height:68px;display:flex;align-items:center;justify-content:center;gap:24px;background:var(--panel);border-top:1px solid var(--border);color:var(--muted);font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:.9rem}
+.label{font-size:.8rem;font-weight:800;letter-spacing:.25em;text-transform:uppercase;color:var(--label)}
+.green{color:var(--green)}.red{color:var(--red)}.amber{color:var(--amber)}
+.tile{font-family:var(--mono);font-weight:700;border-radius:10px;border:1px solid transparent;background:var(--green-bg);color:var(--green);cursor:pointer}
+.tile.queued{background:var(--amber-bg);color:var(--amber)}
+.tile.out{background:var(--red-bg);color:var(--red);cursor:default}
+.ghost{font:800 .75rem var(--head);letter-spacing:.14em;text-transform:uppercase;color:var(--text);background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:10px 16px;cursor:pointer}
+.ghost:hover{border-color:var(--green)}
+
+/* Short screens (e.g. 7in Pi display): tighten chrome. */
+@media (max-height:700px){
+ .topbar{height:56px}.clock{font-size:1.3rem}.footer{height:52px}
+ main{padding:12px 24px;gap:12px}
+}
+[hidden]{display:none!important}
+
+/* ?embed=1 (used by the split-screen page): no header bar, the page fills its frame */
+html.embed .topbar{display:none}
+
+/* ---- Memphis (from the CATSv3 dashboard): cream, black, bold primaries, hard shadows, dots.
+   Greens, reds and ambers are darker than CATSv3's so text in them stays readable on white. */
+[data-theme=memphis]{
+ --bg:#f5f0e8;--panel:#fff;--panel2:#f0ebe0;--border:#1a1a1a;--text:#1a1a1a;--muted:#6a6458;
+ --green:#007a70;--green-bg:#d5f2ef;--red:#c42a1f;--red-bg:#fde0dc;--amber:#8a5700;--amber-bg:#fff0b8;--blue:#2b4eff;--blue-bg:#e0e5ff;
+ --green-line:#007a70;--red-line:#c42a1f;--amber-line:#8a5700;--blue-line:#2b4eff;
+ --over:#c42a1f;--red-ink:#a81f15;--amber-ink:#6e4500;--on-green:#fff;--ink2:#444038;--label:#6a6458;
+ --row:#faf6ee;--rule:#e8e0d0;--grid:#ddd5c5;--axis:#6a6458;--tip:#fff;--choice:#e8f8f6;
+ --head:"Space Mono",ui-monospace,Menlo,Consolas,monospace;--show:"Bebas Neue","Arial Narrow",Impact,sans-serif;
+}
+[data-theme=memphis] body{background-color:var(--bg);background-image:
+  radial-gradient(circle,#2b4eff55 2.5px,transparent 3px),radial-gradient(circle,#e8372a55 2px,transparent 2.5px),
+  radial-gradient(circle,#00b4a655 2px,transparent 2.5px),radial-gradient(circle,#ffd23f99 2.5px,transparent 3px);
+ background-size:120px 120px,150px 150px,90px 90px,100px 100px;background-position:0 0,40px 40px,20px 60px,70px 10px}
+[data-theme=memphis] .topbar{background:#1a1a1a;color:#fff;border-bottom:8px solid;
+ border-image:repeating-linear-gradient(90deg,#e8372a 0 24px,#ffd23f 24px 48px,#00b4a6 48px 72px,#2b4eff 72px 96px,#ff6b9d 96px 120px) 8}
+[data-theme=memphis] .brand{font:400 2rem/1 var(--show);letter-spacing:.1em}[data-theme=memphis] .brand i{color:#ff6b5e}
+[data-theme=memphis] .clock{font:400 2rem/1 var(--show);color:#ffd23f}
+[data-theme=memphis] .pill{color:var(--text);border-radius:0;border:2px solid #fff}
+[data-theme=memphis] :is(h1,h2,.who,.kt,.ptitle,.verdict){font-family:var(--show);font-weight:400;letter-spacing:.04em}
+[data-theme=memphis] :is(.card,.stat,.tile,.kill,.opt,.pcard,.ready,.row.next,#scanMsg.show,.btn,.ghost,.pill-bar .bar){border-radius:0}
+[data-theme=memphis] :is(.card,.stat,.tile,.kill,.pcard,#scanMsg.show){border-width:3px;box-shadow:6px 6px 0 #1a1a1a}
+[data-theme=memphis] :is(.card,.stat,.tile,.kill,.pcard){border-color:#1a1a1a;border-style:solid}
+[data-theme=memphis] :is(.btn,.ghost){border-width:2px}
+@media (prefers-reduced-motion:no-preference){
+ [data-theme=memphis] body.kiosk{animation:drift 40s linear infinite}
+ @keyframes drift{to{background-position:120px 120px,190px 190px,110px 150px,170px 110px}}
+}

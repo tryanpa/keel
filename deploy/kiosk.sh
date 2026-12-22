@@ -14,6 +14,6 @@ while true; do
     --disable-session-crashed-bubble --hide-crash-restore-bubble \
     --disable-pinch --overscroll-history-navigation=0 --disable-pull-to-refresh-effect \
     --password-store=basic --disable-features=Translate --check-for-update-interval=2592000 \
-    --ozone-platform-hint=auto --user-data-dir="$HOME/.config/desoto-kiosk"
+    --ozone-platform-hint=auto --user-data-dir="$HOME/.config/classroom-kiosk"
   sleep 3
 done

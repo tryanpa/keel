@@ -1,8 +1,8 @@
 from datetime import date, datetime
 
-from desoto.bank import Bank, skey
-from desoto.db import TripLog
-from desoto.state import PassState
+from classroom.bank import Bank, skey
+from classroom.db import TripLog
+from classroom.state import PassState
 
 ROSTER = {"1": [{"name": "Ava", "id": "1001"}, {"name": "Ben", "id": "1002"}, {"name": "Cy", "id": "1003"}]}
 NOON = datetime(2027, 1, 15, 12, 0, 0).timestamp()

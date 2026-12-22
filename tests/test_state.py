@@ -1,4 +1,4 @@
-from desoto.state import PassState
+from classroom.state import PassState
 
 
 def make():

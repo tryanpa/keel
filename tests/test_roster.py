@@ -1,4 +1,4 @@
-from desoto.roster import merge, normalize_period, normalize_roster, parse_csv
+from classroom.roster import merge, normalize_period, normalize_roster, parse_csv
 
 
 def test_period_normalising():

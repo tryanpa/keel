@@ -1,5 +1,5 @@
-// Tiny SVG charts for the admin Data tab. Dark surface only. All text goes in via textContent.
-const CH = {blue: "#4596d6", over: "#e0533f", grid: "#303030", surface: "#222222"};
+// Tiny SVG charts for the admin Data tab. Colours come from the theme. All text goes in via textContent.
+const CH = {blue: "var(--blue)", over: "var(--over)", good: "var(--green)", warn: "var(--amber)", grid: "var(--grid)", surface: "var(--panel)"};
 const NS = "http://www.w3.org/2000/svg";
 function svg(tag, attrs, ...kids) {
   const e = document.createElementNS(NS, tag);
@@ -103,11 +103,11 @@ function lineChart(o) {
   root.setAttribute("aria-label", o.aria || "Line chart");
   const n = o.data.length, xAt = i => n === 1 ? m.l + pw / 2 : m.l + (pw * i) / (n - 1);
   if (o.ref) {
-    root.append(svg("line", {x1: m.l, x2: W - m.r, y1: y(o.ref.value), y2: y(o.ref.value), stroke: "#8a8a8a", "stroke-width": 1}));
+    root.append(svg("line", {x1: m.l, x2: W - m.r, y1: y(o.ref.value), y2: y(o.ref.value), stroke: "var(--axis)", "stroke-width": 1}));
     const t = svg("text", {x: W - m.r, y: y(o.ref.value) - 5, "text-anchor": "end"}); t.textContent = o.ref.label; root.append(t);
   }
   root.append(svg("polyline", {points: o.data.map((d, i) => `${xAt(i)},${y(d.y)}`).join(" "), fill: "none", stroke: o.color || CH.blue, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}));
-  const cross = svg("line", {y1: m.t, y2: H - m.b, stroke: "#6a6a6a", "stroke-width": 1, visibility: "hidden"});
+  const cross = svg("line", {y1: m.t, y2: H - m.b, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden"});
   const dot = svg("circle", {r: 5, fill: o.color || CH.blue, stroke: CH.surface, "stroke-width": 2, visibility: "hidden"});
   root.append(cross, dot);
   if (n) { const k = n - 1; root.append(svg("circle", {cx: xAt(k), cy: y(o.data[k].y), r: 4, fill: o.color || CH.blue, stroke: CH.surface, "stroke-width": 2})); }
@@ -149,7 +149,7 @@ function sparkline(values, label) {
   const flat = values.every(v => v === 0);
   const root = svg("svg", {viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": label});
   const t = svg("title"); t.textContent = label; root.append(t);
-  root.append(svg("polyline", {points: pts.map(p => p.join(",")).join(" "), fill: "none", stroke: flat ? "#4a4a4a" : CH.blue, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}));
+  root.append(svg("polyline", {points: pts.map(p => p.join(",")).join(" "), fill: "none", stroke: flat ? "var(--grid)" : CH.blue, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}));
   if (!flat) { const p = pts[pts.length - 1]; root.append(svg("circle", {cx: p[0], cy: p[1], r: 3, fill: CH.blue, stroke: CH.surface, "stroke-width": 2})); }
   return root;
 }

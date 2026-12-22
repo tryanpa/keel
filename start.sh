@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Launch Desoto with no flags:  ./start.sh
+# Launch the server with no flags:  ./start.sh
 # Optional settings go in a file named .env next to this script (see .env.example).
 set -e
 cd "$(dirname "$0")"
 
-# Settings from .env (DESOTO_ADMIN_PIN, DESOTO_SECONDS, PORT, ...)
+# Settings from .env (CLASSROOM_ADMIN_PIN, CLASSROOM_SECONDS, PORT, ...)
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
 PORT="${PORT:-8000}"
 
@@ -19,13 +19,13 @@ fi
 PY="$VENV/bin/python"
 
 # Install dependencies on first run and whenever requirements.txt changes
-if [ ! -f "$VENV/.desoto-deps" ] || [ requirements.txt -nt "$VENV/.desoto-deps" ]; then
+if [ ! -f "$VENV/.classroom-deps" ] || [ requirements.txt -nt "$VENV/.classroom-deps" ]; then
   echo "Installing dependencies ..."
   "$PY" -m pip install -q -r requirements.txt
-  touch "$VENV/.desoto-deps"
+  touch "$VENV/.classroom-deps"
 fi
 # Raspberry Pi hall sensor support, only when a sensor pin is configured
-if [ -n "$DESOTO_GPIO_PIN" ] && ! "$PY" -c "import gpiozero" 2>/dev/null; then
+if [ -n "$CLASSROOM_GPIO_PIN" ] && ! "$PY" -c "import gpiozero" 2>/dev/null; then
   echo "Installing GPIO support ..."
   "$PY" -m pip install -q gpiozero lgpio
 fi
@@ -37,8 +37,8 @@ echo
 echo "  Kiosk:    http://$HOST:$PORT/"
 echo "  Display:  http://$HOST:$PORT/display.html"
 echo "  Admin:    http://$HOST:$PORT/admin.html"
-[ -z "$DESOTO_ADMIN_PIN" ] && echo "  (No admin PIN set: add DESOTO_ADMIN_PIN=1234 to .env to require one)"
+[ -z "$CLASSROOM_ADMIN_PIN" ] && echo "  (No admin PIN set: add CLASSROOM_ADMIN_PIN=1234 to .env to require one)"
 echo "  Press Ctrl+C to stop."
 echo
 
-exec "$PY" -m uvicorn desoto.app:app --host 0.0.0.0 --port "$PORT"
+exec "$PY" -m uvicorn classroom.app:app --host 0.0.0.0 --port "$PORT"

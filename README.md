@@ -1,10 +1,17 @@
-# Desoto
+# Keel
 
-Bathroom pass tracker. Students tap their class period, then their name, on a kiosk to join a
-queue. Lifting the physical pass off its dock (hall effect sensor) starts a 7-minute countdown
-for the next student in line; returning it stops the clock. A hallway display shows who is out,
-the countdown (turns red and counts up when over time) and the queue. Teachers use an admin
-site for the roster, the activity log and usage data.
+A classroom procedure system for one room. Students scan their ID at the door to check in, and scan (or tap their name) to
+use the hall pass. The teacher sees who is here, who is late, who is missing and who is out on one page.
+
+It merges two earlier projects: **Desoto** (the hall pass tracker, which is the base) and **CATSv3** (barcode attendance).
+"Keel" is a working name. See [Renaming](#renaming).
+
+| Procedure | What it does |
+|---|---|
+| **Attendance** | The first scan in a class checks the student in as on time, tardy or tardy-absent, using your bell schedule |
+| **Hall pass** | A line for one pass, a countdown on a hallway display, an optional physical pass with a sensor, and an optional pass bank |
+
+Either one can be turned off in **Settings → Procedures**. That hides it and keeps its records.
 
 ## Run
 
@@ -12,42 +19,95 @@ site for the roster, the activity log and usage data.
 
 That sets up the virtualenv and dependencies the first time, then starts the server and prints the
 kiosk, display and admin addresses. To change settings, copy `.env.example` to `.env` and edit it
-(for example `DESOTO_ADMIN_PIN=1234`). Manual equivalent:
+(for example `CLASSROOM_ADMIN_PIN=1234`). Manual equivalent:
 
     pip install -r requirements.txt
-    uvicorn desoto.app:app --host 0.0.0.0 --port 8000
+    uvicorn classroom.app:app --host 0.0.0.0 --port 8000
 
 | Page | URL |
 |---|---|
 | Kiosk (simulator buttons appear when the simulator is on) | `http://<host>:8000/` |
 | Hallway display | `http://<host>:8000/display.html` |
-| Admin | `http://<host>:8000/admin.html` |
+| Admin | `http://<host>:8000/admin.html` (CATSv3's `/dashboard` and `/admin` lead here too) |
 
 **Set an admin PIN** so only you can open the admin pages (they show student IDs): put
-`DESOTO_ADMIN_PIN=1234` in `.env`.
+`CLASSROOM_ADMIN_PIN=1234` in `.env`.
 
 ## Student IDs and privacy
 
-Rosters carry a student ID, but IDs are **never** sent to the kiosk or the hallway display; only
+Attendance follows the same rules. Rosters carry a student ID, but IDs are **never** sent to the kiosk or the hallway display; only
 the PIN-protected admin endpoints return them. In the admin pages IDs are masked
 (`••••567`) until you tick **Show student IDs**. Real student data lives in `data/` (git-ignored):
-`roster.json`, `trips.db` (the activity log) and `settings.json`. Don't commit that folder.
+`roster.json`, `schedules.json`, `settings.json` and `records.db` (check-ins, pass trips, pass bank and detentions). Don't commit that folder.
+
+## Set up your room
+
+1. **Bell Schedules** in the admin site: replace the sample times with yours. Attendance and the pass hours both depend on this.
+2. **Roster**: import your CSV. A student in two of your classes is listed once for each.
+3. **Settings**: choose which procedures are on, the tardy rules, and the look (Standard or Memphis).
+4. Check the computer's clock and time zone. A Pi that is unplugged with no network or clock battery loses the time.
+
+## Attendance
+
+| Status | Meaning |
+|---|---|
+| **On time** | Scanned from the start of passing time through 2 minutes after the bell |
+| **Tardy** | After that, before half the class has passed |
+| **Tardy-absent** | After half the class has passed |
+| **Absent** | No scan. Shown as "Not yet" until the on-time minutes are over |
+
+Both numbers are settings. This is a memory aid for taking the official roll, not a replacement for it.
+
+- **What a scan means:** the first scan in a class checks the student in. Later scans in that class ask for the hall pass, or return it.
+  A second scan within 10 seconds is treated as the same card read twice. In tap-a-name mode, scans only check students in.
+- **Wrong class:** a student whose class isn't meeting is told so, and nothing is recorded. When no class is meeting, a scan only works the pass.
+- **Attendance** page: any day, by period. Change a student's status with **Mark…**, or export the day to CSV.
+- **Attendance Trends**: percent on time by day, and on-time, late and absent counts per student. A class where nobody checked in
+  (a holiday, or a period that didn't meet) isn't counted. Past days keep the roster they had, so a new roster doesn't change old absences.
+- **Detention**: a list of detentions owed and served. Off until you turn it on in Settings.
+
+### Bell schedules
+
+Each schedule has its class times, the weekdays it runs, and any special dates. A special date wins over the weekday. A weekday or
+date can only follow one schedule. A day with no schedule has no classes.
+
+### When passes are open
+
+Passes are closed for the first and last 10 minutes of each class, and during passing time. Both numbers are settings; 0 turns that end off.
+When passes close, the line is cleared. A student who is out can always come back, and **Start trip now** on the Live page always works.
+Outside class hours passes are open.
+
+## Moving from CATSv3 or Desoto
+
+**CATSv3:** stop the server, then run this. It brings over the roster, bell schedules, past scans and detentions, and only reads the old folder.
+
+    venv/bin/python tools/import_catsv3.py ~/cats_v3
+
+It lists anything to check, such as two schedules that claim the same date. The separate `scanner.py` program is no longer needed: the
+kiosk page reads the scanner. **Turn the old service off**, because it holds the scanner so nothing else can read it:
+`sudo systemctl disable --now cats-scanner cats-app cage-kiosk`.
+
+**Desoto:** copy the contents of its `data/` folder into this one's `data/` before the first start. Your roster, settings and pass bank carry over,
+and `trips.db` is copied into `records.db`. In `.env`, change `DESOTO_` to `CLASSROOM_` at the start of each name. On a Pi, turn the
+old service off with `sudo systemctl disable --now desoto`, and take the `desoto-kiosk` line out of `~/.config/labwc/autostart`.
+
+**Left behind on purpose:** the Synthwave theme, the kiosk page's ID display (IDs never appear on student screens now), and one-file-per-day storage.
 
 ## Admin
 
-- **Live**: the red **Suspend all passes** switch (see below), and what the kiosk shows now: pass status, the queue, **Clear queue**, remove one student,
+- **Live**: who is here, late and missing in the class meeting now, the red **Suspend all passes** switch (see below), and what the kiosk shows now: pass status, the queue, **Clear queue**, remove one student,
   and **Mark returned** if the sensor missed a return.
 - **Roster**: import from CSV, add or remove a student. The roster is stored as JSON.
 - **Pass Bank**: pass limits, late penalties, holds and grading periods (off until you turn it on).
-- **Activity Log**: every trip with student, period, ID, out time, in time, date, length and result
+- **Pass Log**: every trip with student, period, ID, out time, in time, date, length and result
   (on time / over time). Filter by date, period or search; export to CSV.
-- **Data**: totals, average / longest trip, over-time counts, trips per day, average length by day,
+- **Pass Data**: totals, average / longest trip, over-time counts, trips per day, average length by day,
   time-of-day and per-period charts, and a sortable per-student table with a 12-week trend.
   Every chart has a **Table** view. Export per-student numbers to CSV.
-- **Settings**: **Student identification** (tap names or scan ID cards), **Pass input** (Sensor or Simulator), **Simulator and test controls** (Show or Hide), **Pass length**, and **This computer** (Shut down / Restart) and countdown style (thick bar or pill), applied live.
+- **Settings**: **Procedures** (attendance and hall pass, on or off), attendance rules, when passes are open, the look, **How students ask for the pass** (tap names or scan ID cards), **Pass input** (Sensor or Simulator), **Simulator and test controls** (Show or Hide), **Pass length**, and **This computer** (Shut down / Restart) and countdown style (thick bar or pill), applied live.
   Simulator on = the kiosk shows Take pass / Return pass buttons and the real sensor is ignored; off = the
   sensor controls the pass and the buttons disappear. Switching back to Sensor catches up with where the pass
-  really is. A computer with no sensor configured can't turn the simulator off. When `DESOTO_GPIO_PIN` is set,
+  really is. A computer with no sensor configured can't turn the simulator off. When `CLASSROOM_GPIO_PIN` is set,
   a fresh install starts on Sensor; otherwise it starts on Simulator. The page header shows "· Simulator" while it is on.
 
 ### Roster CSV
@@ -69,15 +129,16 @@ Two students with the same name in one period are listed as `Name` and `Name (2)
 
 | Variable | Meaning |
 |---|---|
-| `DESOTO_ADMIN_PIN` | PIN required for admin pages and endpoints |
-| `DESOTO_DATA` | data folder (default `./data`) |
-| `DESOTO_ROSTER` | roster file (default `<data>/roster.json`, seeded from `roster.sample.json`) |
-| `DESOTO_SECONDS` | starting trip length in seconds (default 420). A length chosen in admin Settings overrides it |
-| `DESOTO_GPIO_PIN` | BCM pin of the hall sensor (Raspberry Pi) |
+| `CLASSROOM_APP_NAME` | the name shown on every page (default Keel) |
+| `CLASSROOM_ADMIN_PIN` | PIN required for admin pages and endpoints |
+| `CLASSROOM_DATA` | data folder (default `./data`) |
+| `CLASSROOM_ROSTER` | roster file (default `<data>/roster.json`, seeded from `roster.sample.json`) |
+| `CLASSROOM_SECONDS` | starting trip length in seconds (default 420). A length chosen in admin Settings overrides it |
+| `CLASSROOM_GPIO_PIN` | BCM pin of the hall sensor (Raspberry Pi) |
 
-## ID card scanning (instead of tapping names)
+## Hall pass by ID card (instead of tapping names)
 
-Admin **Settings → Student identification → Scan ID card** replaces tap-a-name with scanning the student's ID card.
+Admin **Settings → How students ask for the pass → Scan ID card** replaces tap-a-name with scanning the student's ID card.
 No sensor or physical pass is used in this mode (the Pass input card is dimmed).
 
 How a trip goes:
@@ -98,16 +159,16 @@ the student identified: **Scan**, **Tap** or **Teacher**.
 **Forgotten or lost card:** admin **Live → Add a student by name** adds them to the line or starts their trip, logged as
 "Teacher". **Mark returned** ends a trip, and **Clear queue** / **Remove** work as before.
 
-**Scanner:** any USB barcode/QR scanner that works like a keyboard (it types the ID, then Enter) works; use a 2D scanner
-for QR codes. The kiosk only listens for scans while it is the open window in scan mode (the display and admin pages ignore them). It
+**Scanner:** the Transmonde 4010E is known to work. Any USB barcode/QR scanner that works like a keyboard (it types the ID, then Enter) works; use a 2D scanner
+for QR codes. The kiosk only listens while it is the open window (the display and admin pages ignore them). It
 accepts a scan that ends in Enter or Tab, or with no ending at all (a short pause means the scan is finished).
-If a QR code holds more than the number (for example a web address), Desoto accepts it as long as it contains
+If a QR code holds more than the number (for example a web address), the server accepts it as long as it contains
 exactly one known student ID. Keep the Pi's keyboard layout on US, since scanners send US key codes. To test with no scanner,
 set **Simulator and test controls** to **Show**: the kiosk footer then has a box where you can type an ID.
 
 What scanning does and doesn't prove: it shows someone has the card, not that they are the student. Cards can be lent or a
 barcode photographed, so it is better than tapping a name, not perfect. A student listed in more than one period is
-treated as the first period listed.
+treated as being in the class that is meeting now, or the first period listed when none is.
 
 ## Suspend all passes (the red switch)
 
@@ -119,7 +180,7 @@ so it survives a restart. While it is on:
 - A student who is **already out can still return** (scan back in, or return the pass) so their trip can end.
 - The line is **frozen**: nobody is skipped while suspended, and when you resume the next student gets a fresh time to scan.
 - **Add a student by name → Start trip now** still works, so you can always override.
-- In tap mode with the physical pass, Desoto can stop students joining the line but cannot physically lock the pass.
+- In tap mode with the physical pass, the server can stop students joining the line but cannot physically lock the pass.
 - It works whether or not the pass bank is on, and it needs the admin PIN like all admin changes.
 
 ## Pass bank (pass limits, late penalties, holds)
@@ -152,22 +213,22 @@ Tested only by dry run so far (`--dry-run` prints every step and changes nothing
 
 **Pi 1: server + touch kiosk** (the Pi that has the sensor and the touchscreen):
 
-    git clone <your repo URL> desoto && cd desoto
-    ./deploy/pi-install.sh --hostname desoto          # try it first with --dry-run
+    git clone <your repo URL> keel && cd keel
+    ./deploy/pi-install.sh --hostname classroom          # try it first with --dry-run
     sudo reboot
 
 It installs the packages, builds the virtualenv (with the system GPIO libraries), asks for an admin PIN, runs the
-server as a systemd service (`desoto`, starts at boot and restarts if it stops), and opens the kiosk full screen at
+server as a systemd service (`classroom`, starts at boot and restarts if it stops), and opens the kiosk full screen at
 every login (desktop autologin on, screen blanking off). Use `--no-kiosk` for a server with no screen.
-Check it: `systemctl status desoto`, logs: `journalctl -u desoto -f`.
+Check it: `systemctl status classroom`, logs: `journalctl -u classroom -f`.
 
 **Pi 2: hallway display** (any Pi with a screen; no Python needed):
 
-    git clone <your repo URL> desoto && cd desoto
-    ./deploy/pi-install.sh display desoto.local       # or the server Pi's IP address
+    git clone <your repo URL> keel && cd keel
+    ./deploy/pi-install.sh display classroom.local       # or the server Pi's IP address
     sudo reboot
 
-If `desoto.local` doesn't resolve (some school networks block it), use the server Pi's IP address instead, and give
+If `classroom.local` doesn't resolve (some school networks block it), use the server Pi's IP address instead, and give
 that Pi a fixed address in your router. The browser waits for the server, so power-up order doesn't matter.
 
 If the touch lands in the wrong place, or the screen still sleeps, check Raspberry Pi Configuration -> Display
@@ -190,7 +251,7 @@ hidden in this view.
 
 ### Hall sensor / reed switch wiring
 
-`DESOTO_GPIO_PIN` (default 17 = physical pin 11, set by the installer in `.env`) is the BCM pin that reads the pass.
+`CLASSROOM_GPIO_PIN` (default 17 = physical pin 11, set by the installer in `.env`) is the BCM pin that reads the pass.
 The pin is read with its internal pull-up, so **docked = pin pulled to ground**. Two ways to wire it:
 
 - **Reed switch (simplest, no power):** one wire to GPIO 17 (pin 11), the other to ground (pin 9). A magnet in the
@@ -207,9 +268,9 @@ on Sensor with the controls hidden; a laptop starts with them shown.
 the length they started with, and each trip in the log remembers the length it was given.
 
 **Shut down / Restart:** admin **Settings → This computer**. For safety it only works when an admin PIN is set (otherwise anyone on
-the network could use it), and it needs a one-time rule on the Pi that lets the Desoto user run exactly `systemctl poweroff` and
+the network could use it), and it needs a one-time rule on the Pi that lets the server's user run exactly `systemctl poweroff` and
 `systemctl reboot`. A fresh `./deploy/pi-install.sh` adds it. For an install you already have, run
-`./deploy/pi-install.sh --power-only` and then `sudo systemctl restart desoto`. On a Mac or any computer without that rule the
+`./deploy/pi-install.sh --power-only` and then `sudo systemctl restart classroom`. On a Mac or any computer without that rule the
 buttons stay greyed out with a note saying why. A trip that is open when you shut down is kept in the log as "No return logged".
 
 **Sensor test:** admin **Settings → Sensor test** shows the sensor's live reading (docked / out), a count of changes,
@@ -234,3 +295,12 @@ Open `/#3` to jump the kiosk straight to period 3. Delete `data/` to go back to 
 ## Test
 
     pytest
+
+## Renaming
+
+The name shown to people is one line in `classroom/branding.py` (or set `CLASSROOM_APP_NAME` in `.env`), plus the title of this file.
+The package, settings, service and data files have neutral names, so nothing else has to change.
+
+## License
+
+GPLv3, the license Desoto already used. See [LICENSE](LICENSE).

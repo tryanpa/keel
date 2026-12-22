@@ -3,20 +3,20 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from desoto.app import create_app
-from desoto.db import TripLog
-from desoto.state import PassState
+from classroom.app import create_app
+from classroom.db import TripLog
+from classroom.state import PassState
 
 ROSTER = {"1": [{"name": "Ava Johnson", "id": "1234567"}, {"name": "Ben Carter", "id": "7654321"}]}
 
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    monkeypatch.delenv("DESOTO_ADMIN_PIN", raising=False)
+    monkeypatch.delenv("CLASSROOM_ADMIN_PIN", raising=False)
 
     def make(pin=None):
         if pin:
-            monkeypatch.setenv("DESOTO_ADMIN_PIN", pin)
+            monkeypatch.setenv("CLASSROOM_ADMIN_PIN", pin)
         state = PassState({})
         state.set_roster(ROSTER)
         paths = dict(settings_path=tmp_path / "s.json", log=TripLog(), roster_path=tmp_path / "r.json")
@@ -55,7 +55,7 @@ def test_ids_never_reach_kiosk_or_display(env):
         assert "1234567" not in b and "7654321" not in b
     assert "1234567" in c.get("/api/admin/roster").text  # admins do see them
     for f in ("kiosk.html", "display.html", "combo.html", "common.js"):
-        text = (__import__("pathlib").Path("desoto/static") / f).read_text()
+        text = (__import__("pathlib").Path("classroom/static") / f).read_text()
         # The public pages must never read an ID field or call an admin endpoint. (The kiosk does send the
         # ID a scanner typed to /api/scan, but nothing ever comes back with one: see the snapshot checks above.)
         assert "student_id" not in text and "/api/admin" not in text
@@ -193,7 +193,8 @@ def scan_client(env):
 
 def test_scan_endpoint_gating_and_messages(env):
     c, state, _ = env()
-    assert c.post("/api/scan", json={"id": "1234567"}).status_code == 403       # tap mode
+    c.put("/api/admin/settings", json={"attendance": "off"})
+    assert c.post("/api/scan", json={"id": "1234567"}).status_code == 403       # tap mode, nothing uses the scanner
     c, state, _ = scan_client(env)
     r = c.post("/api/scan", json={"id": "1234567"})
     body = r.json()
@@ -265,12 +266,12 @@ def test_test_controls_setting_gates_the_sim_endpoint(env):
 
 
 def test_fresh_install_with_a_sensor_hides_test_controls(monkeypatch, tmp_path):
-    monkeypatch.setenv("DESOTO_DATA", str(tmp_path))
-    monkeypatch.setenv("DESOTO_GPIO_PIN", "17")
+    monkeypatch.setenv("CLASSROOM_DATA", str(tmp_path))
+    monkeypatch.setenv("CLASSROOM_GPIO_PIN", "17")
     settings = TestClient(create_app()).get("/api/state").json()["settings"]
     assert settings["test_controls"] == "hide" and settings["simulator"] == "off"
-    monkeypatch.delenv("DESOTO_GPIO_PIN")
-    monkeypatch.setenv("DESOTO_DATA", str(tmp_path / "other"))
+    monkeypatch.delenv("CLASSROOM_GPIO_PIN")
+    monkeypatch.setenv("CLASSROOM_DATA", str(tmp_path / "other"))
     assert TestClient(create_app()).get("/api/state").json()["settings"]["test_controls"] == "show"   # a laptop keeps them
 
 
@@ -284,15 +285,15 @@ def test_pass_length_setting_saved_and_env_default_not_frozen(env, tmp_path):
     assert c2.get("/api/state").json()["duration"] == 300
     assert c.put("/api/admin/settings", json={"pass_seconds": "20"}).status_code == 422
     assert c.put("/api/admin/settings", json={"pass_seconds": "420"}).status_code == 200   # back to the default length
-    assert "pass_seconds" not in json.loads(p["settings_path"].read_text())              # so DESOTO_SECONDS keeps working
+    assert "pass_seconds" not in json.loads(p["settings_path"].read_text())              # so CLASSROOM_SECONDS keeps working
     c.put("/api/admin/settings", json={"bar_style": "pill"})
     assert "pass_seconds" not in json.loads(p["settings_path"].read_text())
 
 
 def test_power_buttons_need_a_pin_a_confirm_and_a_prepared_computer(env, monkeypatch):
     calls = []
-    monkeypatch.setattr("desoto.power.available", lambda: True)
-    monkeypatch.setattr("desoto.power.schedule", lambda action, delay=3: calls.append(action))
+    monkeypatch.setattr("classroom.power.available", lambda: True)
+    monkeypatch.setattr("classroom.power.schedule", lambda action, delay=3: calls.append(action))
     c, _, _ = env()                                                     # no PIN set
     assert c.get("/api/admin/system").json()["can_power"] is False
     assert c.post("/api/admin/system/shutdown", json={"confirm": True}).status_code == 403 and calls == []
@@ -304,14 +305,14 @@ def test_power_buttons_need_a_pin_a_confirm_and_a_prepared_computer(env, monkeyp
     assert c.post("/api/admin/system/shutdown", json={"confirm": True}, headers=h).status_code == 200
     assert c.post("/api/admin/system/restart", json={"confirm": True}, headers=h).status_code == 200
     assert calls == ["shutdown", "restart"]
-    monkeypatch.setattr("desoto.power.available", lambda: False)                                 # e.g. a Mac, or no sudo rule
+    monkeypatch.setattr("classroom.power.available", lambda: False)                                 # e.g. a Mac, or no sudo rule
     assert c.post("/api/admin/system/shutdown", json={"confirm": True}, headers=h).status_code == 501
     assert "power-only" in c.get("/api/admin/system", headers=h).json()["why"]
     assert calls == ["shutdown", "restart"]
 
 
 def test_power_available_is_false_without_the_sudo_rule():
-    from desoto import power
+    from classroom import power
     assert power.available() is False or power.available() is True       # must never raise
     assert set(power.ACTIONS) == {"shutdown", "restart"}
 

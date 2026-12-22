@@ -182,14 +182,15 @@ views.live = async alive => {
     suspCard.className = "kill" + (on ? " on" : "");
     suspCard.replaceChildren(...(on ? [
       h("div", {class: "kt"}, "All passes are suspended"),
-      h("div", {class: "help grow", style: "color:#ffb3a8"}, "Every scan or tap gets \"All passes have been suspended. Please see your teacher.\" The line is paused."),
+      h("div", {class: "help grow", style: "color:var(--red-ink)"}, "Every scan or tap gets \"All passes have been suspended. Please see your teacher.\" The line is paused."),
       btn("Resume passes", () => suspSet("off"), "primary")] : [
       h("div", {class: "kt"}, "Emergency stop"),
       h("div", {class: "help grow"}, "Turns passes off for everyone until you turn them back on. A student who is already out can still return."),
       btn("Suspend all passes", () => suspSet("on"), "stop")]));
   };
-  view.append(h("h2", null, "Live"), h("div", {class: "lead"}, "What the kiosk and hallway display are showing right now"),
-    suspCard,
+  const room = classCard(alive), passes = h("div");
+  view.append(h("h2", null, "Live"), h("div", {class: "lead"}, "Who is here, who is out and who is waiting right now"), room.el, passes);
+  passes.append(suspCard,
     h("div", {class: "tiles"}, tWait.el, tOut.el, tOver.el, tToday.el),
     card("Currently out").appendChild(outBody).parentNode,
     card("Queue", msg, clearBtn).appendChild(queueBody).parentNode, addCard);
@@ -201,6 +202,8 @@ views.live = async alive => {
     } catch (e) { /* tile stays as is */ }
   }
   current.onState = (s, left) => {
+    room.onState(s);
+    passes.hidden = !passOn(s);
     drawSusp(s);
     tWait.set(String(s.queue.length), s.queue.length ? `Next: ${s.queue[0].student}` : "Queue is empty");
     tOut.set(s.out ? mmss(left) : "—", s.out ? s.out.student : "Pass available", s.out && left < 0 ? "red" : "");
@@ -386,11 +389,11 @@ views.activity = async alive => {
     pager.children[0].disabled = fAct.page === 0; pager.children[2].disabled = fAct.page + 1 >= pages;
   }
   const exportBtn = btn("Export CSV", async () => {
-    try { await download("/api/admin/log.csv?" + qs({...rangeOf(fAct), period: fAct.period, q: fAct.q}), "desoto-activity.csv"); } catch (e) { alert(errText(e)); }
+    try { await download("/api/admin/log.csv?" + qs({...rangeOf(fAct), period: fAct.period, q: fAct.q}), "pass-activity.csv"); } catch (e) { alert(errText(e)); }
   });
   listCard.querySelector("header").append(exportBtn);
   listCard.append(body, pager);
-  view.append(h("h2", null, "Activity Log"), h("div", {class: "lead"}, "Every trip: who, when the pass went out, and when it came back"),
+  view.append(h("h2", null, "Pass Log"), h("div", {class: "lead"}, "Every trip: who, when the pass went out, and when it came back"),
     await filterBar(fAct, load, {search: true}), listCard);
   current.onIds = draw;
   await load();
@@ -481,7 +484,7 @@ views.bank = async alive => {
     Object.keys(d.students.reduce((o, s) => (o[s.period] = 1, o), {})).sort((a, b) => a - b).map(p => h("option", {value: p, selected: fBank.period === p}, "Period " + p)));
   const ssel = h("select", {"aria-label": "Show", onchange: e => { fBank.show = e.target.value; drawStudents(); }},
     [["", "Everyone"], ["low", "Low (1 or 2 left)"], ["none", "None left"], ["hold", "On hold"]].map(([v, t]) => h("option", {value: v, selected: fBank.show === v}, t)));
-  const exp = btn("Export CSV", async () => { try { await download("/api/admin/bank.csv", "desoto-pass-bank.csv"); } catch (e) { flash(errText(e), true); } });
+  const exp = btn("Export CSV", async () => { try { await download("/api/admin/bank.csv", "pass-bank.csv"); } catch (e) { flash(errText(e), true); } });
   const studentsCard = card("Students", search, psel, ssel, exp);
   studentsCard.append(listBody);
   const settingsCard = card("Rules"); settingsCard.append(settingsBody);
@@ -596,11 +599,11 @@ views.data = async alive => {
     } catch (e) { tiles.replaceChildren(h("div", {class: "errbox"}, errText(e))); }
     [tiles, charts, studentsCard].forEach(x => x.classList.remove("loading"));
   }
-  const exp = btn("Export CSV", async () => { try { await download("/api/admin/stats.csv?" + qs({...rangeOf(fData), period: fData.period}), "desoto-student-data.csv"); } catch (e) { alert(errText(e)); } });
+  const exp = btn("Export CSV", async () => { try { await download("/api/admin/stats.csv?" + qs({...rangeOf(fData), period: fData.period}), "pass-student-data.csv"); } catch (e) { alert(errText(e)); } });
   const sIn = h("input", {type: "search", placeholder: "Search student", "aria-label": "Search student", oninput: e => { sq = e.target.value.toLowerCase(); if (d) drawStudents(); }});
   studentsCard.querySelector("header").append(sIn, exp);
   studentsCard.append(studentsBody);
-  view.append(h("h2", null, "Data"), h("div", {class: "lead"}, "Counts, durations and trends for the selected dates"),
+  view.append(h("h2", null, "Pass Data"), h("div", {class: "lead"}, "Counts, durations and trends for the selected dates"),
     await filterBar(fData, load), tiles, note, charts, h("div", {style: "height:22px"}), studentsCard);
   current.onIds = () => { if (d) drawStudents(); };
   await load();
@@ -650,7 +653,7 @@ function sensorCard(alive) {
     tiles.hidden = list.hidden = !d.configured; note.hidden = !d.configured;
     if (!d.configured) {
       status.className = "sensor-status none";
-      status.textContent = "No sensor is set up on this computer. Open this page on the Pi that has the sensor (it runs with DESOTO_GPIO_PIN set).";
+      status.textContent = "No sensor is set up on this computer. Open this page on the Pi that has the sensor (it runs with CLASSROOM_GPIO_PIN set).";
       status.style.fontSize = "1rem"; status.style.letterSpacing = "0"; return;
     }
     status.style.fontSize = status.style.letterSpacing = "";
@@ -722,7 +725,7 @@ views.settings = async alive => {
   }
   const lengthCard = card("Pass length");
   lengthCard.append(h("div", {class: "body"}, h("div", {class: "field"}, h("span", null, "How long a student may be out"), lenSel,
-    h("div", {class: "help"}, "Applies from the next trip. A student who is already out keeps the length they started with. This overrides DESOTO_SECONDS."))));
+    h("div", {class: "help"}, "Applies from the next trip. A student who is already out keeps the length they started with. This overrides CLASSROOM_SECONDS."))));
 
   const scanCard = card("ID scanning");
   scanCard.append(h("div", {class: "body"},
@@ -735,27 +738,59 @@ views.settings = async alive => {
   const passCard = group("Pass input", "simulator", [
       ["off", "Sensor", "The physical pass and hall sensor control the pass", icon("🧲 Sensor")],
       ["on", "Simulator", "For testing: the sensor is ignored and the pass is controlled with the Take pass / Return pass test buttons (see Simulator and test controls)", icon("🖱 Simulator")]], simNote);
-  view.append(h("h2", null, "Settings"), h("div", {class: "lead"}, "Changes apply to the kiosk and hallway display immediately"),
-    group("Student identification", "identify", [
+  // A labelled whole number that saves on change.
+  function numberRow(label, field, min, max, hint) {
+    const box = h("input", {type: "number", min, max, style: "width:110px", "aria-label": label, onchange: async e => {
+      try { await api("/api/admin/settings", {method: "PUT", body: {[field]: e.target.value}}); note("Saved", "okbox"); }
+      catch (err) { note(`${label}: enter a whole number from ${min} to ${max}`, "errbox"); box.value = latest.settings[field]; }
+    }});
+    groups.push(st => { if (document.activeElement !== box) box.value = st.settings[field]; });
+    return h("div", {class: "field", style: "margin-bottom:16px"}, h("span", null, label), box, hint ? h("div", {class: "help"}, hint) : null);
+  }
+  const procCard = card("Procedures");
+  procCard.append(h("div", {class: "body"},
+    selectRow("Attendance", "attendance", [["on", "On"], ["off", "Off"]], "Students scan their ID at the door. The first scan in a class checks them in."),
+    selectRow("Hall pass", "hall_pass", [["on", "On"], ["off", "Off"]], "The pass, its line, the pass bank and the pass log. Turning a procedure off hides it but keeps its records.")));
+  const attCard = card("Attendance rules");
+  attCard.append(h("div", {class: "body"},
+    numberRow("Minutes after the bell that count as on time", "on_time_minutes", 0, 30),
+    numberRow("Tardy becomes tardy-absent after this % of class", "tardy_absent_percent", 1, 100, "50 means halfway through the class."),
+    selectRow("Detention list", "detention", [["off", "Off"], ["on", "On"]], "Adds a page where you keep track of detentions owed and served."),
+    h("div", {class: "help"}, "New rules apply to scans from now on. Check-ins already recorded keep their status.")));
+  const windowCard = card("When passes are open");
+  windowCard.append(h("div", {class: "body"},
+    numberRow("Closed for the first minutes of class", "pass_block_first", 0, 60, "Keeps students in the room while class gets started. 0 turns this off."),
+    numberRow("Closed for the last minutes of class", "pass_block_last", 0, 60, "The line is cleared when passes close. 0 turns this off."),
+    h("div", {class: "help"}, "Uses your ", h("a", {href: "#schedules", style: "color:var(--blue)"}, "bell schedules"), ". You can always start a trip yourself from the Live page.")));
+  const idCard = group("How students ask for the pass", "identify", [
       ["tap", "Tap names", "Students tap their class period, then their name, and the physical pass (or simulator) starts the timer", icon("👆 Tap")],
-      ["scan", "Scan ID card", "Students scan their ID card to join the line, start their trip and end it. No sensor or physical pass is needed", icon("▩ Scan")]]),
+      ["scan", "Scan ID card", "Students scan their ID card to join the line, start their trip and end it. No sensor or physical pass is needed", icon("▩ Scan")]]);
+  const sensor = sensorCard(alive);
+  const barCard = group("Countdown style", "bar_style", [
+      ["thick", "Thick bar", "Large digits with a thick progress bar beneath", h("div", {class: "prev"}, h("div", {class: "d"}, "4:32"), h("div", {class: "b"}, h("i")))],
+      ["pill", "Pill", "One large pill with the time inside the bar", h("div", {class: "prev"}, h("div", {class: "p"}, h("i"), h("span", null, "4:32")))]]);
+  view.append(h("h2", null, "Settings"), h("div", {class: "lead"}, "Changes apply to the kiosk and hallway display immediately"),
+    procCard, attCard, windowCard,
+    group("Look", "theme", [
+      ["standard", "Standard", "Calm, dark and high contrast", icon("Standard")],
+      ["memphis", "Memphis", "Cream, black and bold primaries, from the CATSv3 dashboard", icon("Memphis")]]),
+    idCard,
     scanCard, passCard,
     group("Simulator and test controls", "test_controls", [
       ["hide", "Hide", "For the real classroom. The kiosk shows no test controls and the server refuses simulator requests", icon("🙈 Hidden")],
-      ["show", "Show", "For testing. The kiosk footer shows Take pass / Return pass (tap mode with the simulator on) or a type-an-ID box (scan mode)", icon("🧪 Shown")]]),
-    sensorCard(alive),
-    group("Countdown style", "bar_style", [
-      ["thick", "Thick bar", "Large digits with a thick progress bar beneath", h("div", {class: "prev"}, h("div", {class: "d"}, "4:32"), h("div", {class: "b"}, h("i")))],
-      ["pill", "Pill", "One large pill with the time inside the bar", h("div", {class: "prev"}, h("div", {class: "p"}, h("i"), h("span", null, "4:32")))]]),
-    lengthCard, computerCard(alive),
+      ["show", "Show", "For testing. The kiosk footer shows Take pass / Return pass (tap mode with the simulator on) and a type-an-ID box for the scanner", icon("🧪 Shown")]]),
+    sensor,
+    barCard, lengthCard, computerCard(alive),
     msg);
   current.onState = s => {
     syncLength(s);
     groups.forEach(g => g(s));
     const scanning = s.settings.identify === "scan";
-    scanCard.hidden = !scanning; passCard.classList.toggle("dim", scanning);
+    attCard.hidden = !attendanceOn(s);
+    [windowCard, lengthCard, idCard, sensor, barCard].forEach(c => { c.hidden = !passOn(s); });
+    scanCard.hidden = !scanning || !passOn(s); passCard.hidden = !passOn(s); passCard.classList.toggle("dim", scanning);
     simNote.textContent = s.settings.identify === "scan" ? "Not used while students scan ID cards: the scans replace the pass." : s.settings.simulator === "on" && s.settings.test_controls === "hide" ? "The simulator is on, but its buttons are hidden (see Simulator and test controls below), so nothing can take the pass until you show them." : s.sensor ? "While the simulator is on, the real sensor is ignored. Switching back to Sensor takes over from wherever the pass is."
-      : "No sensor is set up on this computer (start with DESOTO_GPIO_PIN), so the simulator is the only way to control the pass.";
+      : "No sensor is set up on this computer (start with CLASSROOM_GPIO_PIN), so the simulator is the only way to control the pass.";
   };
   if (latest) current.onState(latest);
 };
@@ -764,13 +799,18 @@ views.settings = async alive => {
 startClock($("clock"));
 $("showIds").checked = showIds;
 $("showIds").addEventListener("change", e => { showIds = e.target.checked; store.set("ids", showIds ? "1" : ""); if (current.onIds) current.onIds(); });
-connect((s, left) => { latest = s; window.leftNow = left; setPill(s); if (current.onState) current.onState(s, left); });
-(async () => {
+function showModules(s) {     // pages of a procedure that is off are hidden
+  document.querySelectorAll("#nav [data-mod]").forEach(a => {
+    a.hidden = s.settings[a.dataset.mod] !== "on" || (a.dataset.mod === "detention" && !attendanceOn(s));
+  });
+}
+async function boot() {     // called once every page script has loaded
+  connect((s, left) => { latest = s; window.leftNow = left; setPill(s); showModules(s); if (current.onState) current.onState(s, left); });
   try {
     const a = await (await fetch("/api/auth")).json();
-    $("pinNote").textContent = a.pin_required ? "Protected by the admin PIN." : "No admin PIN is set. Anyone on this network can open this page and see student IDs. Start the server with DESOTO_ADMIN_PIN to require one.";
+    $("pinNote").textContent = a.pin_required ? "Protected by the admin PIN." : "No admin PIN is set. Anyone on this network can open this page and see student IDs. Start the server with CLASSROOM_ADMIN_PIN to require one.";
     $("pinNote").classList.toggle("warn", !a.pin_required);
     if (a.pin_required && !PIN) await api("/api/admin/ping");
   } catch (e) { /* views report their own errors */ }
   route();
-})();
+}

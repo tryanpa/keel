@@ -3,7 +3,7 @@
 #
 #   ./deploy/pi-install.sh                    Server + touch kiosk on THIS Pi (starts at every boot)
 #   ./deploy/pi-install.sh display [SERVER]   A hallway-display Pi: shows SERVER's display page
-#                                             (SERVER = hostname or IP, default desoto.local)
+#                                             (SERVER = hostname or IP, default classroom.local)
 #
 # Options: --dry-run (print what would happen, change nothing)   --no-kiosk (server only)
 #          --hostname NAME   --gpio-pin N (default 17)   --pin ADMIN_PIN
@@ -11,7 +11,7 @@
 #          --power-only   just allow the admin page's Shut down / Restart buttons (for an existing install)
 set -euo pipefail
 
-MODE=server; SERVER=desoto.local; DRY=0; KIOSK=1; NEWHOST=""; GPIO=17; ADMIN_PIN=""; PIN_SET=0; POWER_ONLY=0; SPLIT=0; ROTATE=0
+MODE=server; SERVER=classroom.local; DRY=0; KIOSK=1; NEWHOST=""; GPIO=17; ADMIN_PIN=""; PIN_SET=0; POWER_ONLY=0; SPLIT=0; ROTATE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     display) MODE=display; if [ $# -gt 1 ] && [ "${2#--}" = "$2" ]; then SERVER="$2"; shift; fi ;;
@@ -47,7 +47,7 @@ fi
 install_power_rule() {
   # Lets this user run exactly `systemctl poweroff` and `systemctl reboot` without a password (and nothing else),
   # which is how the admin page's Shut down / Restart buttons work.
-  local ctl tmp=/etc/sudoers.d/desoto-power.tmp
+  local ctl tmp=/etc/sudoers.d/classroom-power.tmp
   ctl="$(readlink -f "$(command -v systemctl 2>/dev/null || echo /usr/bin/systemctl)")"
   say "Letting the admin page shut down / restart this Pi (a narrow sudo rule for $(id -un))"
   write "$tmp" <<RULE
@@ -55,7 +55,7 @@ $(id -un) ALL=(root) NOPASSWD: $ctl poweroff, $ctl reboot
 RULE
   run sudo chmod 440 "$tmp"
   run sudo visudo -cf "$tmp"          # refuses to continue if the rule has a mistake
-  run sudo mv "$tmp" /etc/sudoers.d/desoto-power
+  run sudo mv "$tmp" /etc/sudoers.d/classroom-power
 }
 
 setup_kiosk() {  # URL
@@ -64,13 +64,13 @@ setup_kiosk() {  # URL
   run sudo raspi-config nonint do_boot_behaviour B4      # boot to desktop, logged in automatically
   run sudo raspi-config nonint do_blanking 1             # never blank or sleep the screen
   run mkdir -p "$(dirname "$auto")"
-  if [ -f "$auto" ] && [ "$DRY" = 0 ]; then cp -n "$auto" "$auto.bak-desoto"; sed -i '/desoto-kiosk/d' "$auto"; fi
-  if [ "$DRY" = 1 ]; then echo "  + append to $auto:"; echo "      | \"$DIR/deploy/kiosk.sh\" '$url' &  # desoto-kiosk"
-  else echo "\"$DIR/deploy/kiosk.sh\" '$url' &  # desoto-kiosk" >> "$auto"; fi
+  if [ -f "$auto" ] && [ "$DRY" = 0 ]; then cp -n "$auto" "$auto.bak-classroom"; sed -i '/classroom-kiosk/d' "$auto"; fi
+  if [ "$DRY" = 1 ]; then echo "  + append to $auto:"; echo "      | \"$DIR/deploy/kiosk.sh\" '$url' &  # classroom-kiosk"
+  else echo "\"$DIR/deploy/kiosk.sh\" '$url' &  # classroom-kiosk" >> "$auto"; fi
   run chmod +x "$DIR/deploy/kiosk.sh"
 }
 
-if [ "$POWER_ONLY" = 1 ]; then install_power_rule; say "Done. Restart the server: sudo systemctl restart desoto"; exit 0; fi
+if [ "$POWER_ONLY" = 1 ]; then install_power_rule; say "Done. Restart the server: sudo systemctl restart classroom"; exit 0; fi
 
 if [ -n "$NEWHOST" ]; then
   say "Setting the hostname to $NEWHOST (reachable as $NEWHOST.local)"
@@ -97,20 +97,20 @@ if [ -d venv ] && ! grep -q 'include-system-site-packages = true' venv/pyvenv.cf
 fi
 [ -d venv ] || run python3 -m venv --system-site-packages venv
 run venv/bin/python -m pip install -q -r requirements.txt
-run touch venv/.desoto-deps
+run touch venv/.classroom-deps
 
 if [ ! -f .env ]; then
   say "Settings (.env)"
   if [ "$PIN_SET" = 0 ] && [ -t 0 ]; then read -r -p "  Admin PIN for the admin pages (blank = none): " ADMIN_PIN; fi
-  { [ -n "$ADMIN_PIN" ] && echo "DESOTO_ADMIN_PIN=$ADMIN_PIN"; echo "DESOTO_GPIO_PIN=$GPIO"; } | write "$DIR/.env"
+  { [ -n "$ADMIN_PIN" ] && echo "CLASSROOM_ADMIN_PIN=$ADMIN_PIN"; echo "CLASSROOM_GPIO_PIN=$GPIO"; } | write "$DIR/.env"
 else
   echo "  (keeping your existing .env)"
 fi
 
-say "Starting the server at every boot (systemd service: desoto)"
-write /etc/systemd/system/desoto.service <<UNIT
+say "Starting the server at every boot (systemd service: classroom)"
+write /etc/systemd/system/classroom.service <<UNIT
 [Unit]
-Description=Desoto bathroom pass server
+Description=Classroom procedure server
 After=network-online.target
 Wants=network-online.target
 
@@ -119,7 +119,7 @@ User=$(id -un)
 WorkingDirectory=$DIR
 Environment=PORT=8000
 EnvironmentFile=-$DIR/.env
-ExecStart=$DIR/venv/bin/python -m uvicorn desoto.app:app --host 0.0.0.0 --port \${PORT}
+ExecStart=$DIR/venv/bin/python -m uvicorn classroom.app:app --host 0.0.0.0 --port \${PORT}
 Restart=always
 RestartSec=3
 
@@ -127,7 +127,7 @@ RestartSec=3
 WantedBy=multi-user.target
 UNIT
 run sudo systemctl daemon-reload
-run sudo systemctl enable --now desoto
+run sudo systemctl enable --now classroom
 install_power_rule
 
 if [ "$KIOSK" = 1 ]; then
@@ -139,7 +139,7 @@ if [ "$KIOSK" = 1 ]; then
 fi
 
 say "Done."
-echo "  Check the server:   systemctl status desoto      (logs: journalctl -u desoto -f)"
+echo "  Check the server:   systemctl status classroom      (logs: journalctl -u classroom -f)"
 NAME="${NEWHOST:-$(hostname)}"
 echo "  Admin page:         http://$NAME.local:8000/admin.html"
 echo "  Hallway display Pi: ./deploy/pi-install.sh display $NAME.local   (or the IP address of this Pi)"

@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Desoto Kiosk</title>
+<title>{{APP_NAME}} Kiosk</title>
 <link rel="stylesheet" href="theme.css">
 <script>if (new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("embed");</script>
 <style>
@@ -15,7 +15,6 @@
  .tile .pl{font-size:var(--pl,1rem);font-weight:800;letter-spacing:.2em;text-transform:uppercase;opacity:.75}
  .tile .pn{font-size:var(--pn,2rem);font-weight:900;line-height:1}
  .sim{display:flex;align-items:center;gap:10px}
- .sim .label{color:#444}
  #tapview{display:flex;flex-direction:column;gap:14px;flex:1;min-height:0}
  /* ID scan screen */
  #scanview{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center;min-height:0}
@@ -24,41 +23,50 @@
  .ready i{font-style:normal;font-size:1.5rem}
  #scanMsg{min-height:5.2rem;width:min(760px,92%);display:flex;align-items:center;justify-content:center;padding:16px 26px;border-radius:14px;font-weight:800;font-size:clamp(1.1rem,2.4vw,1.7rem);line-height:1.3;visibility:hidden;border:2px solid transparent}
  #scanMsg.show{visibility:visible}
- #scanMsg.ok{background:var(--green-bg);color:var(--green);border-color:#285c3b}
- #scanMsg.info{background:#1d2b38;color:var(--blue);border-color:#2a4a66}
- #scanMsg.warn{background:var(--amber-bg);color:var(--amber);border-color:#5a4516}
- #scanMsg.bad{background:var(--red-bg);color:#ff8a7a;border-color:#5c2b27}
- #scanNext{color:var(--ink2,#b8b8b8);font-weight:700;font-size:1.15rem;min-height:1.5em}
+ #scanMsg.ok{background:var(--green-bg);color:var(--green);border-color:var(--green-line)}
+ #scanMsg.info{background:var(--blue-bg);color:var(--blue);border-color:var(--blue-line)}
+ #scanMsg.warn{background:var(--amber-bg);color:var(--amber);border-color:var(--amber-line)}
+ #scanMsg.bad{background:var(--red-bg);color:var(--red-ink);border-color:var(--red-line)}
+ #scanMsg{flex-direction:column;gap:6px}
+ .verdict{font-weight:900;font-size:clamp(2.2rem,6vw,4.4rem);line-height:1;text-transform:uppercase}
+ #scanHint{color:var(--muted);font-weight:800;letter-spacing:.14em;text-transform:uppercase;font-size:1.05rem;min-height:1.3em}
+ #closed{flex:none;text-align:center;background:var(--amber-bg);border:2px solid var(--amber-line);color:var(--amber);border-radius:12px;padding:12px 16px;font-weight:800}
+ #scanNext{color:var(--ink2);font-weight:700;font-size:1.15rem;min-height:1.5em}
  #scanTest{display:flex;align-items:center;gap:10px}#scanTest input{width:150px;padding:8px 10px}
- #susp{flex:none;text-align:center;background:var(--red-bg);border:2px solid var(--over,#e0533f);color:#ff8a7a;border-radius:12px;padding:12px 16px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;font-size:1.05rem}
+ #susp{flex:none;text-align:center;background:var(--red-bg);border:2px solid var(--over);color:var(--red-ink);border-radius:12px;padding:12px 16px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;font-size:1.05rem}
  /* Popup: late return / blocked (only ever shown on the kiosk) */
  #popup{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.74);display:flex;align-items:center;justify-content:center;padding:24px}
  .pcard{width:min(760px,100%);background:var(--panel);border:3px solid var(--amber);border-radius:22px;padding:34px 40px;text-align:center}
- .pcard.debit,.pcard.block{border-color:var(--over,#e0533f)}
+ .pcard.ok{border-color:var(--green)}.pcard.ok .ptitle{color:var(--green)}
+ .pcard.info{border-color:var(--blue)}.pcard.info .ptitle{color:var(--blue)}
+ .pcard.debit,.pcard.block{border-color:var(--over)}
  .ptitle{font-weight:900;font-size:clamp(1.6rem,4vw,2.6rem);line-height:1.15}
- .pcard.warn .ptitle{color:var(--amber)}.pcard.debit .ptitle,.pcard.block .ptitle{color:#ff8a7a}
+ .pcard.warn .ptitle{color:var(--amber)}.pcard.debit .ptitle,.pcard.block .ptitle{color:var(--red-ink)}
  .pbody{margin:16px 0 4px;font-weight:700;font-size:clamp(1.1rem,2.4vw,1.6rem);line-height:1.35;color:var(--text)}
 </style>
-<div class="topbar"><div class="brand">Desoto<i>—</i>Kiosk</div><div class="clock" id="clock"></div>
+<body class="kiosk">
+<div class="topbar"><div class="brand">{{APP_NAME}}<i>—</i>Kiosk</div><div class="clock" id="clock"></div>
  <div class="pill" id="pill"><span class="dot"></span><span id="pillText">…</span></div></div>
 <div id="popup" hidden role="alertdialog" aria-live="assertive">
  <div class="pcard warn" id="pcard"><div class="ptitle" id="ptitle"></div><div class="pbody" id="pbody"></div></div>
 </div>
 <main>
  <div id="susp" hidden>All passes have been suspended. Please see your teacher.</div>
+ <div id="closed" hidden></div>
  <div id="tapview">
   <div class="head"><button class="ghost" id="back" hidden onclick="show(null)">← Periods</button><h1 id="h1"></h1></div>
   <div id="main"></div>
  </div>
  <div id="scanview" hidden>
   <h1>Scan Your<br><span class="green">Student ID</span></h1>
+  <div id="scanHint"></div>
   <div class="ready"><i>▩</i> Ready to scan</div>
   <div id="scanMsg" role="status" aria-live="polite"></div>
   <div id="scanNext"></div>
  </div>
 </main>
 <div class="footer"><span id="status">Waiting</span>
- <span id="scanTest" hidden><span class="label" style="color:#444">Simulator</span>
+ <span id="scanTest" hidden><span class="label">Simulator</span>
  <input id="testId" placeholder="Type an ID" autocomplete="off" inputmode="numeric"><button class="ghost" onclick="testScan()">Scan</button></span>
  <span class="sim" id="sim" hidden><span class="label">Simulator</span>
  <button class="ghost" onclick="sim(false)">Take pass</button><button class="ghost" onclick="sim(true)">Return pass</button></span></div>
@@ -69,7 +77,9 @@ const sim = d => post("/api/sim/docked", {docked: d});
 startClock($("clock"));
 
 let S = null, period = null, idle = null, last = "", leftNow = null;
-const scanMode = () => !!S && S.settings.identify === "scan";
+// The scan screen shows when scans work the pass, or when there is no pass to tap for.
+const scanMode = () => !!S && (S.settings.identify === "scan" || !passOn(S));
+const scannerOn = () => !!S && (attendanceOn(S) || scanMode());   // check-in uses the scanner in tap mode too
 
 // ---- popup (late return, blocked). Closes on OK, a tap anywhere, or after 20 seconds.
 const POPUP_MS = 5000;
@@ -96,9 +106,16 @@ function lateNotice(n) {
 let idleTimer = null, wasScan = false, buf = "", times = [], lastCode = "", lastCodeAt = 0, msgTimer = null;
 function showScan(res, status) {
   const ok = ["started", "returned"].includes(res.result);
-  const cls = res.result === "returned" && res.over ? "warn" : ok ? "ok" : ["queued", "waiting"].includes(res.result) ? "info" : "bad";
+  const verdict = res.result === "checked_in" ? {"on-time": "On time", "tardy": "Tardy"}[res.status] || "Very late" : "";
+  const cls = verdict ? (res.status === "on-time" ? "ok" : "warn") : res.result === "returned" && res.over ? "warn" : ok ? "ok"
+    : ["queued", "waiting", "already_in", "closed"].includes(res.result) ? "info" : "bad";
+  const text = res.message || "Something went wrong. Please see your teacher.";
+  if (!scanMode()) {             // tap mode: the tiles stay, the answer pops up
+    showPopup(cls === "bad" ? "block" : cls, verdict || res.student || "Student ID", verdict || !res.student ? text : text.replace(res.student + ": ", ""));
+    return;
+  }
   const m = $("scanMsg");
-  m.textContent = res.message || "Something went wrong. Please see your teacher.";
+  m.replaceChildren(...(verdict ? [el("div", "verdict", verdict)] : []), el("div", "", text));
   m.className = "show " + cls;
   clearTimeout(msgTimer); msgTimer = setTimeout(() => { m.className = ""; }, 7000);
 }
@@ -120,7 +137,7 @@ function finishScan() {
 }
 function testScan() { const i = $("testId"); if (i.value.trim()) { submitScan(i.value.trim()); i.value = ""; } }
 function onKey(e) {
-  if (!scanMode()) return;
+  if (!scannerOn()) return;
   if (e.target && e.target.id === "testId") { if (e.key === "Enter") { e.preventDefault(); testScan(); } return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const now = performance.now();
@@ -135,10 +152,11 @@ document.addEventListener("keydown", onKey);
 // Split-screen page: it forwards scanner keystrokes here, whichever frame has focus.
 window.addEventListener("message", ev => {
   const d = ev.data;
-  if (ev.origin !== location.origin || !d || d.desoto !== "key") return;
+  if (ev.origin !== location.origin || !d || d.relay !== "key") return;
   onKey({key: d.key, ctrlKey: d.ctrlKey, metaKey: d.metaKey, altKey: d.altKey, target: null, preventDefault() {}});
 });
 function renderScanStatus(left) {
+  $("scanHint").textContent = !attendanceOn(S) ? "" : S.class ? `${S.class.name} check-in` + (passOn(S) ? " and hall pass" : "") : passOn(S) ? "Hall pass" : "No class right now";
   let t = "";
   if (S.called) {
     const rem = S.called.expires_at ? Math.max(0, S.called.expires_at - (Date.now() / 1000 + (window.srvOffset || 0))) : null;
@@ -162,7 +180,7 @@ function say(msg) { flash = msg; clearTimeout(flashTimer); flashTimer = setTimeo
 function join(p, n) {
   post("/api/queue", {period: p, student: n}).then(r => r.json().then(st => {
     if (r.status === 409 && st.reason === "suspended") { showPopup("block", "All passes have been suspended", "Please see your teacher."); show(null); return; }
-    if (r.status === 409 && st.reason) { showPopup("block", n, st.message.replace(n + ", ", "").replace(/^./, c => c.toUpperCase())); show(null); return; }
+    if (r.status === 409 && st.reason) { showPopup("block", n, st.message.replace(n + ", ", "").replace(n + ": ", "").replace(/^./, c => c.toUpperCase())); show(null); return; }
     say(`${n} added — #${st.queue.findIndex(q => same(p, n, q)) + 1} in line`); show(null); }));
 }
 function leave(p, n) {
@@ -227,12 +245,15 @@ function render() {
 if (location.hash.length > 1) show(decodeURIComponent(location.hash.slice(1)));  // e.g. /#3 opens period 3
 connect((s, left) => {
   S = s; leftNow = left; setPill(s); lateNotice(s.late_notice);
-  $("susp").hidden = s.settings.passes_suspended !== "on";
+  const susp = passOn(s) && s.settings.passes_suspended === "on";
+  $("susp").hidden = !susp;
+  $("closed").hidden = susp || !s.closed;
+  if (s.closed) $("closed").textContent = closedText(s.closed) + ".";
   const controls = s.settings.test_controls === "show";   // Settings -> Simulator and test controls
   $("sim").hidden = !(controls && s.settings.simulator === "on" && !scanMode());   // Take pass / Return pass (tap mode)
-  $("scanTest").hidden = !(controls && scanMode());                                // type-an-ID box (scan mode)
+  $("scanTest").hidden = !(controls && scannerOn());                               // type-an-ID box
   if (scanMode()) renderScanStatus(left);
-  $("status").textContent = flash ? flash : s.out ? `${s.out.student} is out — ${fmt(left)}` : "Waiting — pass available";
+  $("status").textContent = flash ? flash : s.out ? `${s.out.student} is out — ${fmt(left)}` : !passOn(s) ? "Scan your ID to check in" : susp ? "Passes suspended" : s.closed ? closedText(s.closed) : "Waiting — pass available";
   render();
 }, "kiosk");
 </script>

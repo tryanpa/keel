@@ -1,3 +1,11 @@
+// The theme chosen in Settings. Remembered so the next page load starts in it.
+function setTheme(name) {
+  if (!name || document.documentElement.dataset.theme === name) return;
+  document.documentElement.dataset.theme = name;
+  try { localStorage.setItem("theme", name); } catch (e) {}
+}
+try { setTheme(localStorage.getItem("theme")); } catch (e) {}
+
 // Shared live-state client. Calls onState(state, secondsLeft()) on each tick.
 function connect(onState, role) {
   let state = null, offset = 0;
@@ -5,7 +13,7 @@ function connect(onState, role) {
     ? state.duration - (Date.now() / 1000 + offset - state.out.started_at) : null;
   function open() {
     const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws" + (role ? "?role=" + role : ""));
-    ws.onmessage = e => { state = JSON.parse(e.data); offset = state.now - Date.now() / 1000; window.srvOffset = offset; };
+    ws.onmessage = e => { state = JSON.parse(e.data); offset = state.now - Date.now() / 1000; window.srvOffset = offset; setTheme(state.settings.theme); };
     ws.onclose = () => setTimeout(open, 1000);
   }
   open();
@@ -20,8 +28,13 @@ function startClock(el) {
   const tick = () => el.textContent = new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit", second: "2-digit"});
   tick(); setInterval(tick, 1000);
 }
-function setPill(s, left) {
+const clockText = ts => new Date(ts * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+const passOn = s => s.settings.hall_pass === "on", attendanceOn = s => s.settings.attendance === "on";
+// Passes are closed in the first and last minutes of class.
+const closedText = c => c.opens_at ? `Passes open at ${clockText(c.opens_at)}` : `Passes are closed for the last ${c.minutes} minutes of class`;
+function setPill(s) {
   const pill = $("pill");
-  pill.className = "pill" + (s.out ? " out" : "");
-  $("pillText").textContent = (s.out ? "Pass out" : "Pass available");
+  pill.style.visibility = passOn(s) ? "" : "hidden";
+  pill.className = "pill" + (s.out || s.closed || s.settings.passes_suspended === "on" ? " out" : "");
+  $("pillText").textContent = s.out ? "Pass out" : s.settings.passes_suspended === "on" ? "Passes suspended" : s.closed ? "Passes closed" : "Pass available";
 }

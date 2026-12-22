@@ -1,7 +1,7 @@
 from datetime import date, datetime
 
-from desoto.db import TripLog
-from desoto.stats import compute
+from classroom.db import TripLog
+from classroom.stats import compute
 
 
 def ts(day, hh, mm=0):
@@ -57,7 +57,7 @@ def test_compute():
 
 
 def test_sensor_monitor():
-    from desoto.sensor import SensorMonitor
+    from classroom.sensor import SensorMonitor
     t = [100.0]
     m = SensorMonitor(maxlen=3, clock=lambda: t[0])
     assert m.snapshot()["docked"] is None and m.snapshot()["events"] == []

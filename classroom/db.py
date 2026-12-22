@@ -1,4 +1,6 @@
-"""Trip log in SQLite (stdlib). One row per pass trip."""
+"""The records database (SQLite, stdlib) and the trip log in it: one row per pass trip.
+
+The pass bank and attendance keep their tables in the same file."""
 import sqlite3
 import threading
 from datetime import date, datetime, timedelta
@@ -97,3 +99,14 @@ class TripLog:
                 sql += " LIMIT ? OFFSET ?"; args = args + [limit, offset]
             rows = self.db.execute(sql, args).fetchall()
         return [_row(r) for r in rows], total
+
+
+def open_records(data: Path) -> TripLog:
+    """The records file in the data folder. Desoto called it trips.db: an old one is copied over, and left as it was."""
+    path, old = data / "records.db", data / "trips.db"
+    if not path.exists() and old.exists():
+        src, dst = sqlite3.connect(str(old)), sqlite3.connect(str(path))
+        with dst:
+            src.backup(dst)
+        src.close(); dst.close()
+    return TripLog(path)

@@ -1,0 +1,47 @@
+[
+ {
+  "name": "Standard",
+  "days_of_week": ["Monday", "Tuesday", "Thursday", "Friday"],
+  "override_dates": [],
+  "passing_minutes": 5,
+  "periods": {
+   "1": {"name": "Period 1", "start": "08:00", "end": "08:50"},
+   "2": {"name": "Period 2", "start": "08:55", "end": "09:45"},
+   "3": {"name": "Period 3", "start": "09:50", "end": "10:40"},
+   "4": {"name": "Period 4", "start": "10:45", "end": "11:35"},
+   "5": {"name": "Period 5", "start": "12:15", "end": "13:05"},
+   "6": {"name": "Period 6", "start": "13:10", "end": "14:00"},
+   "7": {"name": "Period 7", "start": "14:05", "end": "14:55"}
+  }
+ },
+ {
+  "name": "Late start",
+  "days_of_week": ["Wednesday"],
+  "override_dates": [],
+  "passing_minutes": 5,
+  "periods": {
+   "1": {"name": "Period 1", "start": "09:00", "end": "09:40"},
+   "2": {"name": "Period 2", "start": "09:45", "end": "10:25"},
+   "3": {"name": "Period 3", "start": "10:30", "end": "11:10"},
+   "4": {"name": "Period 4", "start": "11:15", "end": "11:55"},
+   "5": {"name": "Period 5", "start": "12:35", "end": "13:15"},
+   "6": {"name": "Period 6", "start": "13:20", "end": "14:00"},
+   "7": {"name": "Period 7", "start": "14:05", "end": "14:55"}
+  }
+ },
+ {
+  "name": "Assembly",
+  "days_of_week": [],
+  "override_dates": [],
+  "passing_minutes": 5,
+  "periods": {
+   "1": {"name": "Period 1", "start": "08:00", "end": "08:40"},
+   "2": {"name": "Period 2", "start": "08:45", "end": "09:25"},
+   "3": {"name": "Period 3", "start": "09:30", "end": "10:10"},
+   "4": {"name": "Period 4", "start": "11:15", "end": "11:55"},
+   "5": {"name": "Period 5", "start": "12:35", "end": "13:15"},
+   "6": {"name": "Period 6", "start": "13:20", "end": "14:00"},
+   "7": {"name": "Period 7", "start": "14:05", "end": "14:45"}
+  }
+ }
+]

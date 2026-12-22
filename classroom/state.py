@@ -22,15 +22,25 @@ CHOICES = {
     "max_trip_minutes": ("10", "15", "30", "60"),      # a trip with no return scan is closed after this long
     "bank_enabled": ON_OFF,                       # pass bank: limits, late penalties and holds
     "passes_suspended": ON_OFF,                   # the red switch: nobody can take a pass until it is switched off
+    "attendance": ON_OFF,                         # procedure module: students check in at the door
+    "hall_pass": ON_OFF,                          # procedure module: the pass, its queue and the pass bank
+    "detention": ON_OFF,                          # attendance consequence: keep a detention list
+    "theme": ("standard", "memphis"),
 }
 # Numeric settings: (lowest, highest) whole number
 RANGES = {"bank_size": (1, 99),       # passes each student gets when banks refill
           "late_grace": (0, 600),     # seconds past the pass length that still count as on time
           "late_warnings": (0, 10),   # late returns per refill period that only get a warning
-          "late_debit": (0, 10)}      # passes taken for each late return after the warnings
+          "late_debit": (0, 10),      # passes taken for each late return after the warnings
+          "pass_block_first": (0, 60),       # passes are closed for this many minutes at the start of class
+          "pass_block_last": (0, 60),        # and at the end (both need a bell schedule)
+          "on_time_minutes": (0, 30),        # whole minutes after the bell that still count as on time
+          "tardy_absent_percent": (1, 100)}  # after this share of the class, a late arrival is "tardy-absent"
 DEFAULTS = {"bar_style": "thick", "simulator": "on", "test_controls": "show", "identify": "tap", "scan_strict": "on",
             "call_timeout": "60", "max_trip_minutes": "30",
-            "bank_enabled": "off", "passes_suspended": "off", "bank_size": "8", "late_grace": "30", "late_warnings": "1", "late_debit": "1"}
+            "bank_enabled": "off", "passes_suspended": "off", "bank_size": "8", "late_grace": "30", "late_warnings": "1", "late_debit": "1",
+            "attendance": "on", "hall_pass": "on", "detention": "off", "theme": "standard",
+            "pass_block_first": "10", "pass_block_last": "10", "on_time_minutes": "2", "tardy_absent_percent": "50"}
 MAX_UNKNOWN_SCANS = 20     # unrecognised scans per minute before scanning pauses (stops ID guessing)
 
 # A student is identified by (class period, name): names can repeat across periods.
@@ -69,6 +79,8 @@ class PassState:
     _fails: List[float] = field(default_factory=list)
     _checked_day: Optional[date] = None
     last_late: Optional[dict] = None
+    window: Callable[[], Optional[dict]] = lambda: None   # why passes are closed right now (see Attendance.pass_window)
+    _was_closed: bool = False
 
     def __post_init__(self) -> None:
         self.settings.setdefault("pass_seconds", str(self.duration))
@@ -89,19 +101,27 @@ class PassState:
         return {p: [{"name": n, "id": self.ids.get((p, n), "")} for n in names]
                 for p, names in self.roster.items()}
 
-    def find_student(self, scanned: str) -> Optional[Student]:
-        """Match a scanned code to a student. Accepts the bare ID, or a code (e.g. a QR URL) that contains
-        exactly one known ID. A student listed in several periods resolves to the first period."""
+    def find_students(self, scanned: str) -> List[Student]:
+        """Match a scanned code to a student. Accepts the bare ID, or a code (e.g. a QR URL) that contains exactly one
+        known ID. Returns one (period, name) for each class they are in, or an empty list."""
         s = (scanned or "").strip()
         if not s:
-            return None
+            return []
         hits = self.by_id.get(s)
         if not hits:
             tokens = {t for t in re.findall(r"[A-Za-z0-9]+", s) if t in self.by_id}
             if len(tokens) != 1:
-                return None
+                return []
             hits = self.by_id[next(iter(tokens))]
-        return hits[0]
+        return list(hits)
+
+    def find_student(self, scanned: str, prefer: Optional[Student] = None) -> Optional[Student]:
+        """The one listing a pass scan is about: the one that is out or in line, else `prefer`, else the first."""
+        hits = self.find_students(scanned)
+        for who in ([self.out.student] if self.out else []) + self.queue + [prefer]:
+            if who in hits:
+                return who
+        return hits[0] if hits else None
 
     # -- settings ----------------------------------------------------------
     def set_setting(self, key: str, value: str) -> bool:
@@ -136,6 +156,10 @@ class PassState:
         return self.settings.get("passes_suspended") == "on"
 
     @property
+    def pass_on(self) -> bool:
+        return self.settings.get("hall_pass") == "on"
+
+    @property
     def scan_mode(self) -> bool:
         return self.settings.get("identify") == "scan"
 
@@ -143,7 +167,7 @@ class PassState:
     def join(self, period: str, name: str, method: str = "tap") -> bool:
         """Add a rostered student to the queue unless already queued or out."""
         s = (period, name)
-        if name not in self.roster.get(period, []) or s in self.queue:
+        if not self.pass_on or name not in self.roster.get(period, []) or s in self.queue:
             return False
         if self.out and self.out.student == s:
             return False
@@ -189,9 +213,14 @@ class PassState:
         return self.bank.get(who[0], who[1], self.ids.get(who, ""), self._default_bank())
 
     def blocked_reason(self, who: Student) -> Optional[str]:
-        """"paused" (privilege on hold) or "no_passes" (bank empty); None if the student may take a pass or the bank is off."""
+        """Why this student can't take a pass now: "pass_off", "suspended", "closed" (first or last minutes of class),
+        "paused" (privilege on hold) or "no_passes" (bank empty). None if they may."""
+        if not self.pass_on:
+            return "pass_off"
         if self.suspended:
             return "suspended"
+        if self.window():
+            return "closed"
         if not self.bank_on or not who[0]:
             return None
         row = self.bank_row(who)
@@ -266,7 +295,7 @@ class PassState:
 
     def from_sensor(self, docked: bool) -> bool:
         """Real sensor input. Ignored while the simulator is on, or in scan mode. Returns whether it was applied."""
-        if self.simulator_on or self.scan_mode:
+        if self.simulator_on or self.scan_mode or not self.pass_on:
             return False
         self.set_docked(docked)
         return True
@@ -274,7 +303,7 @@ class PassState:
     def from_simulator(self, docked: bool) -> bool:
         """Simulator input (kiosk buttons). Ignored while the simulator is off, the test controls are hidden,
         or in scan mode."""
-        if not self.simulator_on or self.scan_mode or self.settings["test_controls"] != "show":
+        if not self.simulator_on or self.scan_mode or not self.pass_on or self.settings["test_controls"] != "show":
             return False
         self.set_docked(docked)
         return True
@@ -287,19 +316,27 @@ class PassState:
         return True
 
     # -- ID scanning (scan mode) ------------------------------------------
-    def scan(self, scanned: str) -> dict:
-        """One ID scan. Returns {"result": ..., ...}; the app turns it into a message for the kiosk."""
-        if not self.scan_mode:
-            return {"result": "scan_off"}
+    def rate_limited(self) -> bool:
+        """Too many unrecognised scans in the last minute."""
         now = self.clock()
         self._fails = [t for t in self._fails if now - t < 60]
-        if len(self._fails) >= MAX_UNKNOWN_SCANS:
+        return len(self._fails) >= MAX_UNKNOWN_SCANS
+
+    def count_unknown(self) -> None:
+        self._fails.append(self.clock())
+
+    def scan(self, scanned: str, prefer: Optional[Student] = None) -> dict:
+        """One ID scan for the pass. Returns {"result": ..., ...}; the app turns it into a message for the kiosk.
+        `prefer` says which class a student with several is in right now."""
+        if not self.scan_mode or not self.pass_on:
+            return {"result": "scan_off"}
+        if self.rate_limited():
             return {"result": "rate_limited"}
-        who = self.find_student(scanned)
+        who = self.find_student(scanned, prefer)
         if who is None:
             if self.suspended:                       # the same answer for every code: it doesn't reveal which IDs are real
                 return {"result": "suspended"}
-            self._fails.append(now)
+            self.count_unknown()
             return {"result": "not_found"}
         res = {"student": who[1], "period": who[0]}
         if self.out and self.out.student == who:
@@ -332,7 +369,7 @@ class PassState:
     def start_now(self, period: str, name: str) -> bool:
         """Teacher: start this student's trip now (forgotten card). The pass must be free."""
         who = (period, name)
-        if self.out or name not in self.roster.get(period, []):
+        if self.out or not self.pass_on or name not in self.roster.get(period, []):
             return False
         if who in self.queue:
             self.queue.remove(who)
@@ -349,13 +386,19 @@ class PassState:
             self.late_notice, changed = None, True
         if self.bank_on and self._maybe_refill(now):
             changed = True
+        closed = bool(self.window())
+        if closed != self._was_closed:
+            if closed and self.queue and self.pass_on:
+                self.clear_queue()                   # nobody in line can go any more this class
+                self.notice = {"text": "Passes are closed. The line was cleared.", "until": now + 10}
+            self._was_closed, changed = closed, True
         if not self.scan_mode:
             return changed
         timeout = int(self.settings["call_timeout"])
         if self.out is None and self.queue:
             if self.called_at is None:
                 self.called_at, changed = now, True
-            elif self.suspended:
+            elif self.suspended or closed:
                 self.called_at = now                 # the line is frozen; the next student gets a fresh window on resume
             elif timeout and now - self.called_at >= timeout:
                 skipped = self.queue.pop(0)
@@ -381,8 +424,8 @@ class PassState:
         The late-return popup is only included for the kiosk (kiosk=True), never for the hallway display."""
         person = lambda s: {"period": s[0], "student": s[1]}
         timeout = int(self.settings["call_timeout"])
-        called = None
-        if self.scan_mode and not self.suspended and self.out is None and self.queue and self.called_at is not None:
+        called, closed = None, self.window() if self.pass_on else None
+        if self.scan_mode and not self.suspended and not closed and self.out is None and self.queue and self.called_at is not None:
             called = dict(person(self.queue[0]), expires_at=(self.called_at + timeout) if timeout else None, window=timeout)
         return {
             "now": self.clock(),
@@ -395,6 +438,7 @@ class PassState:
             "settings": dict(self.settings),
             "sensor": self.sensor_configured,
             "called": called,
+            "closed": closed,      # {"opens_at", "minutes"} in the first or last minutes of class
             "notice": self.notice["text"] if self.notice else None,
             "late_notice": ({k: v for k, v in self.late_notice.items() if k != "until"}
                             if kiosk and self.late_notice else None),
