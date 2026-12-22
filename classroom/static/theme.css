@@ -67,3 +67,5 @@ html.embed .topbar{display:none}
  [data-theme=memphis] body.kiosk{animation:drift 40s linear infinite}
  @keyframes drift{to{background-position:120px 120px,190px 190px,110px 150px,170px 110px}}
 }
+[data-theme=memphis] .section{box-shadow:4px 4px 0 #1a1a1a;margin-bottom:14px}
+[data-theme=memphis] .section .opt{border-width:2px;box-shadow:none}[data-theme=memphis] .opt.on{border-color:var(--green)}

@@ -610,9 +610,12 @@ views.data = async alive => {
 };
 
 // ----------------------------------------------------------------- Settings
+// A titled block inside an open section.
+const subBlock = (title, ...right) => h("div", {class: "sub"}, h("div", {class: "row subhead"}, h("div", {class: "label grow"}, title), ...right));
+
 // Shut down or restart the computer this server runs on. Needs an admin PIN and the one-time sudo rule.
 function computerCard(alive) {
-  const c = card("This computer"), msg = h("div", {class: "help", style: "margin-top:12px"});
+  const c = h("div"), msg = h("div", {class: "help", style: "margin-top:12px"});
   const down = btn("Shut down", () => go("shutdown"), "danger"), again = btn("Restart", () => go("restart"));
   down.disabled = again.disabled = true;
   async function go(action) {
@@ -626,8 +629,8 @@ function computerCard(alive) {
       down.disabled = again.disabled = true;
     } catch (e) { msg.textContent = errText(e); }
   }
-  c.append(h("div", {class: "body"}, h("div", {class: "row"}, down, again),
-    h("div", {class: "help", style: "margin-top:12px"}, "Use Shut down before unplugging the Pi, so the roster and trip log are saved safely."), msg));
+  c.append(h("div", {class: "row"}, down, again),
+    h("div", {class: "help", style: "margin-top:12px"}, "Use Shut down before unplugging the Pi, so the roster and trip log are saved safely."), msg);
   api("/api/admin/system").then(r => {
     if (!alive()) return;
     down.disabled = again.disabled = !r.can_power;
@@ -641,12 +644,13 @@ function sensorCard(alive) {
   const status = h("div", {class: "sensor-status none"}, "Waiting…"), note = h("div", {class: "help", style: "margin:-6px 0 14px"});
   const tChanges = stat("Changes"), tGap = stat("Shortest gap"), tLast = stat("Last change");
   const tiles = h("div", {class: "tiles", style: "margin-bottom:16px"}, tChanges.el, tGap.el, tLast.el), list = h("div");
-  const c = card("Sensor test", btn("Reset", async () => { try { await api("/api/admin/sensor/reset", {method: "POST"}); poll(); } catch (e) { /* next poll shows it */ } }, "sm"));
-  c.append(h("div", {class: "body"},
+  const c = subBlock("Sensor test", btn("Reset", async () => { try { await api("/api/admin/sensor/reset", {method: "POST"}); poll(); } catch (e) { /* next poll shows it */ } }, "sm"));
+  c.append(
     h("div", {class: "help", style: "margin-bottom:14px"}, "Lift the pass out of the holder and put it back a few times. Each lift and each return should add exactly one row below. Extra rows, or gaps well under a second, mean the sensor is flickering: change the magnet gap or how firmly the pass seats."),
-    status, note, tiles, list));
+    status, note, tiles, list);
   const gapText = g => g == null ? "—" : g < 10 ? `${Math.round(g * 1000)} ms` : `${g.toFixed(1)} s`;
   async function poll() {
+    if (!(c.closest("details") || {}).open) return;      // only while its section is open
     let d;
     try { d = await api("/api/admin/sensor"); } catch (e) { return; }
     if (!alive()) return;
@@ -674,12 +678,28 @@ function sensorCard(alive) {
 }
 
 views.settings = async alive => {
-  const view = $("view"), msg = h("div", {hidden: true});
-  const note = (text, cls) => { msg.hidden = false; msg.className = cls; msg.textContent = text; if (cls === "okbox") setTimeout(() => { msg.hidden = true; }, 2500); };
-  const groups = [];
-  // One card of mutually exclusive options. options: [key, title, subtitle, preview?]
+  const view = $("view"), msg = h("div", {hidden: true, role: "status"});
+  let msgTimer = null;
+  const note = (text, cls) => {        // floats over the page, so it shows wherever the open section is
+    msg.hidden = false; msg.className = "toast " + cls; msg.textContent = text;
+    clearTimeout(msgTimer); msgTimer = setTimeout(() => { msg.hidden = true; }, cls === "okbox" ? 2500 : 7000);
+  };
+  const groups = [], sections = [];
+  // One line that expands. Closed, it shows the current choice (summary); opening one closes the others.
+  function section(title, summary, ...body) {
+    const now = h("span", {class: "now"});
+    const el = h("details", {class: "card section", open: store.get("settings-open") === title}, h("summary", null, h("span", {class: "label"}, title), now), h("div", {class: "body"}, ...body));
+    el.addEventListener("toggle", () => {
+      if (el.open) { sections.forEach(x => { if (x !== el) x.open = false; }); store.set("settings-open", title); }
+      else if (store.get("settings-open") === title) store.set("settings-open", "");
+    });
+    sections.push(el);
+    groups.push(s => { now.textContent = summary(s.settings, s); });
+    return el;
+  }
+  // A choice between options. options: [key, title, subtitle, preview?]
   function group(title, field, options, extra) {
-    const opts = h("div", {class: "opts"}), c = card(title);
+    const opts = h("div", {class: "opts", role: "radiogroup", "aria-label": title}), c = title ? subBlock(title) : h("div");
     options.forEach(([v, t, sub, prev]) => {
       const choose = async () => {
         if (el.classList.contains("disabled")) return;
@@ -689,7 +709,7 @@ views.settings = async alive => {
       // A div (not a button): buttons don't lay out their contents reliably in every browser.
       const el = h("div", {class: "opt", role: "radio", tabindex: "0", "data-v": v, onclick: choose,
         onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); } }},
-        prev, h("b", null, t), h("small", null, sub));
+        prev, h("div", null, h("b", null, t), h("small", null, sub)));
       opts.append(el);
     });
     c.append(opts); if (extra) c.append(extra);
@@ -700,8 +720,7 @@ views.settings = async alive => {
     }));
     return c;
   }
-  const icon = t => h("div", {class: "prev"}, h("div", {class: "d", style: "font-size:1.6rem"}, t));
-  const simNote = h("div", {class: "body help"});
+  const simNote = h("div", {class: "help", style: "margin-top:10px"});
   // A labelled drop-down that saves on change.
   function selectRow(label, field, options, hint) {
     const sel = h("select", {"aria-label": label, onchange: async e => {
@@ -723,21 +742,6 @@ views.settings = async alive => {
     if (lenSel.dataset.have !== steps.join()) { lenSel.dataset.have = steps.join(); lenSel.replaceChildren(...steps.map(v => h("option", {value: String(v)}, lenText(v)))); }
     if (document.activeElement !== lenSel) lenSel.value = String(cur);
   }
-  const lengthCard = card("Pass length");
-  lengthCard.append(h("div", {class: "body"}, h("div", {class: "field"}, h("span", null, "How long a student may be out"), lenSel,
-    h("div", {class: "help"}, "Applies from the next trip. A student who is already out keeps the length they started with. This overrides CLASSROOM_SECONDS."))));
-
-  const scanCard = card("ID scanning");
-  scanCard.append(h("div", {class: "body"},
-    selectRow("Time to scan when called", "call_timeout", [["30", "30 seconds"], ["60", "1 minute"], ["120", "2 minutes"], ["300", "5 minutes"], ["0", "Never skip"]],
-      "When the pass is free, the next student has this long to scan their ID. After that they are skipped and can scan again to rejoin at the back."),
-    selectRow("Typed IDs", "scan_strict", [["on", "Ignore IDs typed by hand (recommended)"], ["off", "Accept typed IDs"]],
-      "A scanner types a whole ID in a fraction of a second. With this on, the kiosk refuses anything typed at human speed."),
-    selectRow("Close a trip with no return scan after", "max_trip_minutes", [["10", "10 minutes"], ["15", "15 minutes"], ["30", "30 minutes"], ["60", "1 hour"]],
-      "Keeps the pass from being stuck out if a student forgets to scan back. The trip is kept in the log as \"No return logged\".")));
-  const passCard = group("Pass input", "simulator", [
-      ["off", "Sensor", "The physical pass and hall sensor control the pass", icon("🧲 Sensor")],
-      ["on", "Simulator", "For testing: the sensor is ignored and the pass is controlled with the Take pass / Return pass test buttons (see Simulator and test controls)", icon("🖱 Simulator")]], simNote);
   // A labelled whole number that saves on change.
   function numberRow(label, field, min, max, hint) {
     const box = h("input", {type: "number", min, max, style: "width:110px", "aria-label": label, onchange: async e => {
@@ -747,49 +751,66 @@ views.settings = async alive => {
     groups.push(st => { if (document.activeElement !== box) box.value = st.settings[field]; });
     return h("div", {class: "field", style: "margin-bottom:16px"}, h("span", null, label), box, hint ? h("div", {class: "help"}, hint) : null);
   }
-  const procCard = card("Procedures");
-  procCard.append(h("div", {class: "body"},
+  const onOff = v => v === "on" ? "on" : "off";
+  const swatch = (...colors) => h("div", {class: "prev"}, colors.map(c => h("i", {class: "sw", style: `background:${c}`})));
+
+  const procedures = section("Procedures", c => `Attendance ${onOff(c.attendance)} · Hall pass ${onOff(c.hall_pass)}`,
     selectRow("Attendance", "attendance", [["on", "On"], ["off", "Off"]], "Students scan their ID at the door. The first scan in a class checks them in."),
-    selectRow("Hall pass", "hall_pass", [["on", "On"], ["off", "Off"]], "The pass, its line, the pass bank and the pass log. Turning a procedure off hides it but keeps its records.")));
-  const attCard = card("Attendance rules");
-  attCard.append(h("div", {class: "body"},
+    selectRow("Hall pass", "hall_pass", [["on", "On"], ["off", "Off"]], "The pass, its line, the pass bank and the pass log. Turning a procedure off hides it but keeps its records."));
+  const rules = section("Attendance Rules", c => `On time within ${c.on_time_minutes} min · Tardy-absent after ${c.tardy_absent_percent}% · Detention ${onOff(c.detention)}`,
     numberRow("Minutes after the bell that count as on time", "on_time_minutes", 0, 30),
     numberRow("Tardy becomes tardy-absent after this % of class", "tardy_absent_percent", 1, 100, "50 means halfway through the class."),
     selectRow("Detention list", "detention", [["off", "Off"], ["on", "On"]], "Adds a page where you keep track of detentions owed and served."),
-    h("div", {class: "help"}, "New rules apply to scans from now on. Check-ins already recorded keep their status.")));
-  const windowCard = card("When passes are open");
-  windowCard.append(h("div", {class: "body"},
+    h("div", {class: "help"}, "New rules apply to scans from now on. Check-ins already recorded keep their status."));
+  const scanRows = subBlock("When students scan");
+  scanRows.append(
+    selectRow("Time to scan when called", "call_timeout", [["30", "30 seconds"], ["60", "1 minute"], ["120", "2 minutes"], ["300", "5 minutes"], ["0", "Never skip"]],
+      "When the pass is free, the next student has this long to scan their ID. After that they are skipped and can scan again to rejoin at the back."),
+    selectRow("Close a trip with no return scan after", "max_trip_minutes", [["10", "10 minutes"], ["15", "15 minutes"], ["30", "30 minutes"], ["60", "1 hour"]],
+      "Keeps the pass from being stuck out if a student forgets to scan back. The trip is kept in the log as \"No return logged\"."));
+  const askFor = group("How students ask for the pass", "identify", [
+    ["tap", "Tap names", "Tap a class period, then a name. The physical pass (or simulator) starts the timer"],
+    ["scan", "Scan ID card", "Scan to join the line, start the trip and end it. No sensor or physical pass is needed"]]);
+  const interaction = section("Student Interaction", (c, s) => (passOn(s) ? (c.identify === "scan" ? "Scan ID card for the pass" : "Tap names for the pass") + " · " : "") + `Typed IDs ${c.scan_strict === "on" ? "ignored" : "accepted"}`,
+    askFor, scanRows,
+    selectRow("Typed IDs", "scan_strict", [["on", "Ignore IDs typed by hand (recommended)"], ["off", "Accept typed IDs"]],
+      "A scanner types a whole ID in a fraction of a second. With this on, the kiosk refuses anything typed at human speed."));
+  const buffer = section("Pass Buffer", c => +c.pass_block_first || +c.pass_block_last ? `Closed first ${c.pass_block_first} and last ${c.pass_block_last} min of class` : "No buffer",
     numberRow("Closed for the first minutes of class", "pass_block_first", 0, 60, "Keeps students in the room while class gets started. 0 turns this off."),
     numberRow("Closed for the last minutes of class", "pass_block_last", 0, 60, "The line is cleared when passes close. 0 turns this off."),
-    h("div", {class: "help"}, "Uses your ", h("a", {href: "#schedules", style: "color:var(--blue)"}, "bell schedules"), ". You can always start a trip yourself from the Live page.")));
-  const idCard = group("How students ask for the pass", "identify", [
-      ["tap", "Tap names", "Students tap their class period, then their name, and the physical pass (or simulator) starts the timer", icon("👆 Tap")],
-      ["scan", "Scan ID card", "Students scan their ID card to join the line, start their trip and end it. No sensor or physical pass is needed", icon("▩ Scan")]]);
+    h("div", {class: "help"}, "Uses your ", h("a", {href: "#schedules", style: "color:var(--blue)"}, "bell schedules"), ". You can always start a trip yourself from the Live page."));
+  const passLength = section("Pass Length", c => lenText(+c.pass_seconds),
+    h("div", {class: "field"}, h("span", null, "How long a student may be out"), lenSel,
+      h("div", {class: "help"}, "Applies from the next trip. A student who is already out keeps the length they started with. This overrides CLASSROOM_SECONDS.")));
+  const theme = section("Theme", c => c.theme === "memphis" ? "Memphis" : "Standard",
+    group("", "theme", [
+      ["standard", "Standard", "Calm, dark and high contrast", swatch("#1a1a1a", "#22b05a", "#d4860f", "#c0392b")],
+      ["memphis", "Memphis", "Cream, black and bold primaries, from the CATSv3 dashboard", swatch("#f5f0e8", "#e8372a", "#ffd23f", "#2b4eff")]]));
+  const countdown = section("Countdown Style", c => c.bar_style === "pill" ? "Pill" : "Thick bar",
+    group("", "bar_style", [
+      ["thick", "Thick bar", "Large digits with a thick progress bar beneath", h("div", {class: "prev col"}, h("div", {class: "d"}, "4:32"), h("div", {class: "b"}, h("i")))],
+      ["pill", "Pill", "One large pill with the time inside the bar", h("div", {class: "prev"}, h("div", {class: "p"}, h("i"), h("span", null, "4:32")))]]));
+  const passInput = group("Pass input", "simulator", [
+    ["off", "Sensor", "The physical pass and hall sensor control the pass"],
+    ["on", "Simulator", "For testing: the sensor is ignored and test buttons on the kiosk take and return the pass"]], simNote);
   const sensor = sensorCard(alive);
-  const barCard = group("Countdown style", "bar_style", [
-      ["thick", "Thick bar", "Large digits with a thick progress bar beneath", h("div", {class: "prev"}, h("div", {class: "d"}, "4:32"), h("div", {class: "b"}, h("i")))],
-      ["pill", "Pill", "One large pill with the time inside the bar", h("div", {class: "prev"}, h("div", {class: "p"}, h("i"), h("span", null, "4:32")))]]);
-  view.append(h("h2", null, "Settings"), h("div", {class: "lead"}, "Changes apply to the kiosk and hallway display immediately"),
-    procCard, attCard, windowCard,
-    group("Look", "theme", [
-      ["standard", "Standard", "Calm, dark and high contrast", icon("Standard")],
-      ["memphis", "Memphis", "Cream, black and bold primaries, from the CATSv3 dashboard", icon("Memphis")]]),
-    idCard,
-    scanCard, passCard,
-    group("Simulator and test controls", "test_controls", [
-      ["hide", "Hide", "For the real classroom. The kiosk shows no test controls and the server refuses simulator requests", icon("🙈 Hidden")],
-      ["show", "Show", "For testing. The kiosk footer shows Take pass / Return pass (tap mode with the simulator on) and a type-an-ID box for the scanner", icon("🧪 Shown")]]),
-    sensor,
-    barCard, lengthCard, computerCard(alive),
-    msg);
+  const testing = section("Sensor and Testing", (c, s) => (passOn(s) && c.identify === "tap" ? (c.simulator === "on" ? "Simulator" : "Sensor") + " · " : "") + `Test controls ${c.test_controls === "show" ? "shown" : "hidden"}`,
+    passInput,
+    group("Test controls on the kiosk", "test_controls", [
+      ["hide", "Hide", "For the real classroom. The server also refuses simulator requests"],
+      ["show", "Show", "For testing. Adds Take pass and Return pass buttons, and a box to type an ID"]]),
+    sensor);
+  view.append(h("h2", null, "Settings"), h("div", {class: "lead"}, "Click a section to open it. Changes save right away and apply to the kiosk and hallway display."),
+    procedures, rules, interaction, buffer, passLength, theme, countdown, testing,
+    section("This Computer", () => "Shut down or restart", computerCard(alive)), msg);
   current.onState = s => {
     syncLength(s);
     groups.forEach(g => g(s));
     const scanning = s.settings.identify === "scan";
-    attCard.hidden = !attendanceOn(s);
-    [windowCard, lengthCard, idCard, sensor, barCard].forEach(c => { c.hidden = !passOn(s); });
-    scanCard.hidden = !scanning || !passOn(s); passCard.hidden = !passOn(s); passCard.classList.toggle("dim", scanning);
-    simNote.textContent = s.settings.identify === "scan" ? "Not used while students scan ID cards: the scans replace the pass." : s.settings.simulator === "on" && s.settings.test_controls === "hide" ? "The simulator is on, but its buttons are hidden (see Simulator and test controls below), so nothing can take the pass until you show them." : s.sensor ? "While the simulator is on, the real sensor is ignored. Switching back to Sensor takes over from wherever the pass is."
+    rules.hidden = !attendanceOn(s);
+    [buffer, passLength, countdown, askFor, passInput, sensor].forEach(c => { c.hidden = !passOn(s); });
+    scanRows.hidden = !scanning || !passOn(s); passInput.classList.toggle("dim", scanning);
+    simNote.textContent = scanning ? "Not used while students scan ID cards: the scans replace the pass." : s.settings.simulator === "on" && s.settings.test_controls === "hide" ? "The simulator is on, but its buttons are hidden, so nothing can take the pass until you show the test controls." : s.sensor ? "While the simulator is on, the real sensor is ignored. Switching back to Sensor takes over from wherever the pass is."
       : "No sensor is set up on this computer (start with CLASSROOM_GPIO_PIN), so the simulator is the only way to control the pass.";
   };
   if (latest) current.onState(latest);
