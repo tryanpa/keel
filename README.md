@@ -95,6 +95,9 @@ old service off with `sudo systemctl disable --now desoto`, and take the `desoto
 
 ## Admin
 
+The menu has four groups: **Current** (Live), **Records** (Attendance, Detention, Pass Log), **Analytics** (Attendance Trends,
+Pass Data) and **Setup** (Roster, Bell Schedules, Pass Bank, Settings).
+
 - **Live**: who is here, late and missing in the class meeting now, the red **Suspend all passes** switch (see below), and what the kiosk shows now: pass status, the queue, **Clear queue**, remove one student,
   and **Mark returned** if the sensor missed a return.
 - **Roster**: import from CSV, add or remove a student. The roster is stored as JSON.
