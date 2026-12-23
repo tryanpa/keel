@@ -114,6 +114,10 @@ class Attendance:
         self.version += 1
 
     # -- reading ---------------------------------------------------------
+    def is_checked_in(self, day: str, period: str, key: str) -> bool:
+        with self.lock:
+            return self.db.execute("SELECT 1 FROM checkins WHERE day=? AND period=? AND skey=?", (day, period, key)).fetchone() is not None
+
     def _missing(self, day: str, period: str) -> str:
         """The status of someone with no check-in."""
         now = self.now()

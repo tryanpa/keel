@@ -674,6 +674,9 @@ views.settings = async alive => {
     askFor, scanRows,
     selectRow("Typed IDs", "scan_strict", [["on", "Ignore IDs typed by hand (recommended)"], ["off", "Accept typed IDs"]],
       "A scanner types a whole ID in a fraction of a second. With this on, the kiosk refuses anything typed at human speed."));
+  const praise = section("Streaks and Badges", c => c.acknowledge === "on" ? "On" + (+c.class_goal && c.attendance === "on" ? ` · Class goal ${c.class_goal}% on time` : "") : "Off",
+    selectRow("Streaks and badges", "acknowledge", [["on", "On"], ["off", "Off"]], "Students who are on time, or bring the pass back on time, see their streak and any new badge at the kiosk. Turning this off hides them and keeps the records they are worked out from."),
+    numberRow("Class goal: % on time this week", "class_goal", 0, 100, "Shown on the hallway display with how the class is doing. No names, and absences are not counted. 0 hides it."));
   const buffer = section("Pass Buffer", c => +c.pass_block_first || +c.pass_block_last ? `Closed first ${c.pass_block_first} and last ${c.pass_block_last} min of class` : "No buffer",
     numberRow("Closed for the first minutes of class", "pass_block_first", 0, 60, "Keeps students in the room while class gets started. 0 turns this off."),
     numberRow("Closed for the last minutes of class", "pass_block_last", 0, 60, "The line is cleared when passes close. 0 turns this off."),
@@ -715,7 +718,7 @@ views.settings = async alive => {
       ["show", "Show", "For testing. Adds Take pass and Return pass buttons, and a box to type an ID"]]),
     sensor);
   view.append(h("h2", null, "Settings"), h("div", {class: "lead"}, "Click a section to open it. Changes save right away and apply to the kiosk and hallway display."),
-    procedures, rules, interaction, buffer, passLength, bottomBar, theme, countdown, testing,
+    procedures, rules, praise, interaction, buffer, passLength, bottomBar, theme, countdown, testing,
     section("This Computer", () => "Shut down or restart", computerCard(alive)), msg);
   current.onState = s => {
     syncLength(s);

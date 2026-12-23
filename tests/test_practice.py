@@ -35,3 +35,16 @@ def test_practice_students_mostly_come_and_three_ask_for_the_pass():
     ids = [str(i) for i in range(28)]
     todo = practice.plan(ids, {"start": 1000, "end": 1000 + 720}, 2, random.Random(1))
     assert len({i for _, i in todo}) == 26 and len(todo) == 29 and todo == sorted(todo)
+
+
+def test_practice_history_gives_streaks_and_leaves_today_alone(tmp_path):
+    from classroom.acknowledge import tally
+    from classroom.db import TripLog
+    now = datetime(2026, 12, 22, 19, 30)
+    roster = practice.set_up(tmp_path / "p", now, 12)
+    practice.past_weeks(tmp_path / "p", roster, now, random.Random(1))
+    db = TripLog(tmp_path / "p" / "records.db").db
+    assert db.execute("SELECT MAX(day) FROM checkins").fetchone()[0] == "2026-12-21"
+    who = roster["1"][0]["id"]
+    rows = db.execute("SELECT day,status FROM checkins WHERE period='1' AND skey=? ORDER BY day", (who,)).fetchall()
+    assert tally("attendance", [(r[0], r[1] == "on-time") for r in rows]).streak in (4, 9, 24)

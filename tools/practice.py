@@ -45,14 +45,48 @@ def set_up(folder: Path, now: datetime, minutes: int) -> dict:
     buffer = str(max(1, minutes // 5))
     settings = {"identify": "scan", "test_controls": "show", "pass_seconds": str(PASS_SECONDS), "on_time_minutes": "0",
                 "pass_block_first": buffer, "pass_block_last": buffer}
-    try:      # look like the real one: same theme and bottom bar
+    try:      # look like the real one: same theme, bottom bar and class goal
         real = json.loads((ROOT / "data" / "settings.json").read_text(encoding="utf-8"))
-        settings.update({k: v for k, v in real.items() if k == "theme" or k.startswith("footer_")})
+        settings.update({k: v for k, v in real.items() if k in ("theme", "acknowledge", "class_goal") or k.startswith("footer_")})
     except (OSError, ValueError):
         pass
     for name, content in (("roster", roster), ("schedules", [day]), ("settings", settings)):
         (folder / f"{name}.json").write_text(json.dumps(content, indent=1), encoding="utf-8")
     return roster
+
+
+def past_weeks(folder: Path, roster: dict, now: datetime, rng: random.Random, weeks: int = 9) -> None:
+    """Made-up check-ins and pass trips for the school days before today, so streaks and badges have something to show.
+    A third of each class is one day short of a badge, so some are earned as soon as they check in."""
+    from classroom.attendance import Attendance
+    from classroom.db import TripLog
+    from classroom.schedule import Schedules
+
+    log = TripLog(folder / "records.db")
+    Attendance(log, Schedules(), dict, dict, now.timestamp)      # makes the attendance tables
+    days = [d for d in (now - timedelta(days=n) for n in range(weeks * 7, 0, -1)) if d.weekday() < 5]
+    rolls, checkins, trips = [], [], []
+    for period, people in roster.items():
+        for n, s in enumerate(people):
+            late = {i for i in range(len(days)) if rng.random() < rng.choice((0.02, 0.1, 0.25))}
+            if n % 3 == 0:
+                run = rng.choice((4, 9, 24))
+                late = {i for i in late if i < len(days) - run} | {len(days) - run - 1}
+            flyer = n % 4 == 0                                   # takes the pass about once a week
+            for i, day in enumerate(days):
+                iso, bell = day.date().isoformat(), day.replace(hour=8, minute=0, second=0, microsecond=0).timestamp()
+                rolls.append((iso, period, s["id"], s["name"], s["id"]))
+                if i not in late and n % 3 and rng.random() < 0.04:
+                    continue                                     # absent
+                checkins.append((iso, period, s["id"], bell + (400 if i in late else -60), "tardy" if i in late else "on-time"))
+                if flyer and i % 5 == n % 5:
+                    took = rng.choice((200, 260, 320, 380, 390, 520))
+                    trips.append((period, s["name"], s["id"], bell + 1200, bell + 1200 + took, 420, "scan", "scan"))
+    with log.db:
+        log.db.executemany("INSERT INTO rolls(day,period,skey,name,student_id) VALUES(?,?,?,?,?)", rolls)
+        log.db.executemany("INSERT INTO checkins(day,period,skey,at,status) VALUES(?,?,?,?,?)", checkins)
+        log.db.executemany("INSERT INTO trips(period,name,student_id,out_at,in_at,allowed,source,method) VALUES(?,?,?,?,?,?,?,?)", trips)
+    log.db.close()
 
 
 def plan(ids: list, cls: dict, buffer: int, rng: random.Random) -> list:
@@ -117,12 +151,14 @@ def main() -> None:
     roster = set_up(folder, datetime.now(), args.minutes)
     os.environ["CLASSROOM_DATA"] = str(folder)
     sys.path.insert(0, str(ROOT))
+    past_weeks(folder, roster, datetime.now(), random.Random())
     import uvicorn
     from classroom.app import app
 
     base, buffer = f"http://localhost:{args.port}", max(1, args.minutes // 5)
     print(f"\n  Practice day: {len(roster)} classes of {args.minutes} minutes. The first starts in 1 to 2 minutes."
           f"\n  Passes open {plural(buffer)} in and close {plural(buffer)} before the end.\n"
+          f"\n  To see a student's streaks: press My streaks and badges on the kiosk, then type an ID from the Roster page.\n"
           f"\n  Teacher pages: {base}/admin.html\n  Kiosk:         {base}/\n  Press Ctrl+C to stop.\n", flush=True)
     stop = threading.Event()
     if not args.no_students:

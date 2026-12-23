@@ -32,6 +32,9 @@
  .tag{font-size:.65rem;letter-spacing:.2em;font-weight:800;color:var(--green);text-transform:uppercase}
  .solo.layout{grid-template-columns:1fr!important}.solo aside{display:none}
  .empty{color:var(--muted);text-align:center;padding:32px 0;font-weight:700}
+ /* class goal: about the class as a whole, never a student */
+ #goal{display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;gap:4px 18px;padding:12px 26px;border:1px solid var(--border);border-radius:14px;background:var(--panel);font-size:clamp(1rem,2vw,1.6rem);font-weight:800}
+ #goal span{color:var(--ink2);font-size:.75em;font-weight:700}#goal.met{border-color:var(--green)}#goal.met b{color:var(--green)}
  @media (max-width:800px){html:not(.embed) .layout{grid-template-columns:1fr}html:not(.embed) aside{display:none}}
  html.embed .footer{display:none}
  html.embed .row .nm{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.15}
@@ -43,6 +46,7 @@
  <main>
   <div><div class="label big" id="oLabel">Pass</div><div class="who" id="out"></div><div class="label mid" id="oSub"></div>
   <div class="count" id="count"></div><div class="bar" id="bar"><div id="fill"></div><span class="t" id="pt"></span></div></div>
+  <div id="goal" hidden><b id="goalText"></b><span id="goalSub"></span></div>
  </main>
  <aside><div class="head"><div class="label">Queue</div><div class="n" id="qn"></div></div><div id="list"></div></aside>
 </div>
@@ -64,6 +68,9 @@ function renderQueue(q) {
 }
 connect((s, left) => {
   setPill(s); renderQueue(s.queue);
+  const g = s.class_goal, met = !!g && g.percent >= g.target;
+  $("goal").hidden = !g; $("goal").classList.toggle("met", met);
+  if (g) { $("goalText").textContent = `${g.class}: ${g.percent}% on time this week`; $("goalSub").textContent = met ? `Goal met (${g.target}%)` : `Goal: ${g.target}%`; }
   document.body.classList.toggle("pill-bar", s.settings.bar_style === "pill");
   document.querySelector(".layout").classList.toggle("solo", !passOn(s));
   $("bar").hidden = $("count").hidden = !passOn(s) || (!s.out && s.closed && s.settings.passes_suspended !== "on");

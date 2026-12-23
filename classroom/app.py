@@ -14,6 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import branding, power
+from .acknowledge import Acknowledge
+from .acknowledge_api import acknowledge_routes
 from .attendance import Attendance
 from .attendance_api import attendance_routes, check_in_message
 from .bank import Bank
@@ -108,10 +110,12 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
     if log is not None:
         state.log = log
         state.bank = Bank(log)
-    attendance = None
+    attendance = ack = None
     if log is not None:
         attendance = Attendance(log, schedules or Schedules(), lambda: state.settings, state.roster_full, lambda: state.clock())
         state.window = attendance.pass_window
+        ack = Acknowledge(log, attendance)
+        state.praise = lambda who: ack.returned(who[0], who[1], state.ids.get(who, ""))
     default_seconds = state.duration   # from CLASSROOM_SECONDS; a length chosen in Settings overrides it
     saved = json.loads(settings_path.read_text()) if settings_path and settings_path.exists() else {}
     for k, v in saved.items():
@@ -130,11 +134,12 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
     clients: dict = {}   # websocket -> "kiosk" or ""
 
     def snapshot(kiosk: bool = False) -> dict:
-        """What every screen gets. Public, so attendance adds only which class is meeting and a change counter."""
+        """What every screen gets. Public, so attendance adds only which class is meeting, a change counter and the class goal."""
         s = state.snapshot(kiosk=kiosk)
         cls = attendance.meeting() if attendance and attendance.on else None
         s["class"] = {"period": cls.period, "name": cls.label, "start": cls.start.timestamp(), "end": cls.end.timestamp()} if cls else None
         s["attendance_version"] = attendance.version if attendance else 0
+        s["class_goal"] = ack.class_goal() if ack else None
         return s
 
     async def broadcast() -> None:
@@ -239,6 +244,9 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
         r = handle_scan(state, attendance, body.id)
         if r["result"] == "scan_off":
             raise HTTPException(403, "ID scanning is turned off in Settings")
+        if r["result"] == "checked_in":
+            who = (r["period"], r["student"])
+            r["praise"] = ack.checked_in(*who, state.ids.get(who, ""), r["status"])
         await broadcast()
         status = 429 if r["result"] == "rate_limited" else 200
         return JSONResponse({**r, "message": scan_message(r, state.window())}, status_code=status)
@@ -296,6 +304,9 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
         footer_attendance: Optional[str] = None
         footer_day: Optional[str] = None
         footer_passes: Optional[str] = None
+        footer_mention: Optional[str] = None
+        acknowledge: Optional[str] = None
+        class_goal: Optional[str] = None
         footer_seconds: Optional[str] = None
         pass_block_first: Optional[str] = None
         pass_block_last: Optional[str] = None
@@ -623,6 +634,7 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
 
     if attendance is not None:
         attendance_routes(admin, attendance, known, broadcast)
+        acknowledge_routes(app, admin, ack, state, known)
     app.include_router(admin)
 
     def page(name: str) -> HTMLResponse:

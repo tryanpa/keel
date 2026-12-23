@@ -26,7 +26,7 @@ kiosk, display and admin addresses. To change settings, copy `.env.example` to `
 
 **Trying it after school:** `venv/bin/python tools/practice.py` (Windows: `venv\Scripts\python tools\practice.py`) runs a practice
 school day that starts now, on http://localhost:8001/admin.html. Classes last 12 minutes, and made-up students scan in, take the pass and
-come back. It keeps its own data, so your real students and records aren't touched. Add `--no-students` to do the scanning yourself.
+come back. It starts with nine made-up weeks of history, so there are streaks and badges to see. It keeps its own data, so your real students and records aren't touched. Add `--no-students` to do the scanning yourself.
 
 | Page | URL |
 |---|---|
@@ -48,7 +48,7 @@ the PIN-protected admin endpoints return them. In the admin pages IDs are masked
 
 1. **Bell Schedules** in the admin site: replace the sample times with yours. Attendance and the pass hours both depend on this.
 2. **Roster**: import your CSV. A student in two of your classes is listed once for each.
-3. **Settings**: choose which procedures are on, the tardy rules, and the theme (Standard or Memphis).
+3. **Settings**: choose which procedures are on, the tardy rules, the class goal, and the theme (Standard or Memphis).
 4. Check the computer's clock and time zone. A Pi that is unplugged with no network or clock battery loses the time.
 
 ## Attendance
@@ -81,6 +81,29 @@ Passes are closed for the first and last 10 minutes of each class, and during pa
 When passes close, the line is cleared. A student who is out can always come back, and **Start trip now** on the Live page always works.
 Outside class hours passes are open.
 
+## Streaks and badges
+
+Students who follow the routine are told so, every time. On by default; **Settings → Streaks and Badges** turns it off.
+
+| | Attendance | Hall pass |
+|---|---|---|
+| **Adds a day** | On time | Back within the pass length |
+| **Ends the streak** | Tardy or tardy-absent | Back late |
+| **Does neither** | Absent | Up to 30 seconds late, marked returned by the teacher, or no return logged |
+
+- **At most one a day in each class** counts, so taking extra passes earns nothing. Each class has its own streak.
+- **Absences don't end a streak**, because Keel can't tell an excused absence from the others.
+- **Badges:** 5, 10 and 25 days on time in a row; 50 and 100 days on time altogether; back on time 3 and 10 pass days in a row.
+  They are listed at the top of `classroom/acknowledge.py`.
+- **At the kiosk** an on-time check-in or return shows the streak and any new badge. **My streaks and badges**, then a scan, shows a
+  student their own card. That scan doesn't check them in or use the pass. A streak that ends is never mentioned.
+- **For the teacher:** the **Streaks & Badges** page lists every student, and **Worth a mention** lists badges from the last 7 days until you
+  mark them mentioned. The bottom bar can show that list too.
+- **On the hallway display:** only the class as a whole, such as "Period 3: 96% on time this week", with a goal you set (90% to start, 0 hides
+  it). Absences aren't counted. No student's streak or badge ever appears there.
+
+Streaks and badges are worked out from the check-ins and the pass log, so past records count and correcting a record corrects the streak.
+
 ## Moving from CATSv3 or Desoto
 
 **CATSv3:** stop the server, then run this. It brings over the roster, bell schedules, past scans and detentions, and only reads the old folder.
@@ -99,7 +122,7 @@ old service off with `sudo systemctl disable --now desoto`, and take the `desoto
 
 ## Admin
 
-The menu has four groups: **Current** (Live), **Records** (Attendance, Detention, Pass Log), **Analytics** (Attendance Trends,
+The menu has four groups: **Current** (Live), **Records** (Attendance, Streaks & Badges, Detention, Pass Log), **Analytics** (Attendance Trends,
 Pass Data) and **Setup** (Roster, Bell Schedules, Pass Bank, Settings).
 
 - **Live** follows the class. While you take roll it shows who isn't here yet; once passes open it shows who is out and who is waiting;
@@ -108,7 +131,7 @@ Pass Data) and **Setup** (Roster, Bell Schedules, Pass Bank, Settings).
   The page also has the red **Suspend all passes** switch (see below), **Clear queue**, **Mark returned** if the sensor missed a return,
   and **Add a student** for a forgotten card.
 - **Bottom bar**, on every admin page: takes turns showing the views you choose in **Settings → Bottom Bar**: the date and time left,
-  attendance, today's classes, and the hall pass. It waits while the mouse is over it. Attendance is skipped at the start and end of class, when Live already shows it.
+  attendance, today's classes, the hall pass, and badges worth a mention. It waits while the mouse is over it. Attendance is skipped at the start and end of class, when Live already shows it.
 - **Roster**: import from CSV, add or remove a student. The roster is stored as JSON.
 - **Pass Bank**: pass limits, late penalties, holds and grading periods (off until you turn it on).
 - **Pass Log**: every trip with student, period, ID, out time, in time, date, length and result
@@ -117,7 +140,7 @@ Pass Data) and **Setup** (Roster, Bell Schedules, Pass Bank, Settings).
   time-of-day and per-period charts, and a sortable per-student table with a 12-week trend.
   Every chart has a **Table** view. Export per-student numbers to CSV.
 - **Settings**: one line per section, showing its current choice; click to open it. **Procedures** (attendance and hall pass, on or off),
-  **Attendance Rules**, **Student Interaction** (tap names or scan ID cards), **Pass Buffer** (when passes are closed), **Pass Length**, **Bottom Bar**, **Theme**,
+  **Attendance Rules**, **Streaks and Badges**, **Student Interaction** (tap names or scan ID cards), **Pass Buffer** (when passes are closed), **Pass Length**, **Bottom Bar**, **Theme**,
   **Countdown Style**, **Sensor and Testing** (sensor or simulator, test controls, sensor test) and **This Computer** (shut down / restart). Applied live.
   Simulator on = the kiosk shows Take pass / Return pass buttons and the real sensor is ignored; off = the
   sensor controls the pass and the buttons disappear. Switching back to Sensor catches up with where the pass

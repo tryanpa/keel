@@ -43,6 +43,20 @@
  .ptitle{font-weight:900;font-size:clamp(1.6rem,4vw,2.6rem);line-height:1.15}
  .pcard.warn .ptitle{color:var(--amber)}.pcard.debit .ptitle,.pcard.block .ptitle{color:var(--red-ink)}
  .pbody{margin:16px 0 4px;font-weight:700;font-size:clamp(1.1rem,2.4vw,1.6rem);line-height:1.35;color:var(--text)}
+ #scanMsg{flex:none}#scanview:has(#scanMsg.show) .ready{display:none}      /* a long answer needs the room */
+ @media (max-height:700px){#scanview{gap:10px}#scanview:has(#scanMsg.show) :is(h1,#scanHint){display:none}.praise{--art:52px}}
+ body.asking .footer{position:relative;z-index:101}      /* keeps the type-an-ID test box usable */
+ /* streaks and badges: a line after a check-in or return, and the card a student asks for */
+ .praise{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 16px;margin-top:4px;font-size:.92em;--art:72px}
+ .praise .won{display:flex;align-items:center;gap:12px;text-align:left}
+ #mine{flex:none;align-self:center;min-height:52px;padding:0 24px;font-size:.85rem}
+ .pcard.mine{border-color:var(--green);width:min(920px,100%);max-height:100%;overflow-y:auto;padding:26px 34px}
+ .mycard{display:flex;flex-direction:column;align-items:center;gap:18px;margin-top:14px}
+ .mystreaks{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 44px}.mystreaks b{display:block;font-family:var(--mono);font-size:clamp(2rem,5vw,3.2rem);line-height:1;color:var(--green)}
+ .mystreaks span{font-size:1rem}.mystreaks small{display:block;color:var(--ink2);font-size:.85rem;margin-top:2px}
+ .mybadges{display:flex;flex-wrap:wrap;justify-content:center;gap:14px 18px;--art:64px}.mybadges div{width:112px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:.85rem;line-height:1.2}
+ .mybadges small{color:var(--ink2);font-weight:700}
+ .mycard .note{color:var(--amber);font-size:1.1rem}.mycard .daygrid{max-width:460px}
 </style>
 <body class="kiosk">
 <div class="topbar"><div class="brand">{{APP_NAME}}<i>—</i>Kiosk</div><div class="clock" id="clock"></div>
@@ -64,13 +78,14 @@
   <div id="scanMsg" role="status" aria-live="polite"></div>
   <div id="scanNext"></div>
  </div>
+ <button class="ghost" id="mine" hidden onclick="askMine()">My streaks and badges</button>
 </main>
 <div class="footer"><span id="status">Waiting</span>
  <span id="scanTest" hidden><span class="label">Simulator</span>
  <input id="testId" placeholder="Type an ID" autocomplete="off" inputmode="numeric"><button class="ghost" onclick="testScan()">Scan</button></span>
  <span class="sim" id="sim" hidden><span class="label">Simulator</span>
  <button class="ghost" onclick="sim(false)">Take pass</button><button class="ghost" onclick="sim(true)">Return pass</button></span></div>
-<script src="common.js"></script>
+<script src="common.js"></script><script src="badges.js"></script>
 <script>
 const post = (u, b, m = "POST") => fetch(u, {method: m, headers: {"Content-Type": "application/json"}, body: b && JSON.stringify(b)});
 const sim = d => post("/api/sim/docked", {docked: d});
@@ -83,14 +98,14 @@ const scannerOn = () => !!S && (attendanceOn(S) || scanMode());   // check-in us
 
 // ---- popup (late return, blocked). Closes on OK, a tap anywhere, or after 20 seconds.
 const POPUP_MS = 5000;
-let popupTimer = null, lateSeen = 0;
-function showPopup(kind, title, body) {
+let popupTimer = null, lateSeen = 0, praiseSeen = 0;
+function showPopup(kind, title, body, extra, ms = POPUP_MS) {
   $("pcard").className = "pcard " + kind;
-  $("ptitle").textContent = title; $("pbody").textContent = body;
+  $("ptitle").textContent = title; $("pbody").replaceChildren(body, ...(extra ? [extra] : []));
   $("popup").hidden = false;
-  clearTimeout(popupTimer); popupTimer = setTimeout(closePopup, POPUP_MS);
+  clearTimeout(popupTimer); popupTimer = setTimeout(closePopup, ms);
 }
-function closePopup() { $("popup").hidden = true; clearTimeout(popupTimer); }
+function closePopup() { setAsking(false); $("popup").hidden = true; clearTimeout(popupTimer); }
 $("popup").addEventListener("click", closePopup);
 const lateText = sec => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 function lateNotice(n) {
@@ -102,6 +117,59 @@ function lateNotice(n) {
           : "If you continue to go over, your pass bank will be debited.");
 }
 
+// ---- streaks and badges. Only what went well: nothing is ever said about a streak that ended.
+function praiseLine(p) {
+  if (!p) return null;
+  const box = el("div", "praise", "");
+  if (p.text) box.append(el("div", "", p.text));
+  p.badges.forEach(b => {
+    const won = el("div", "won", ""), words = el("div", "", "New badge: " + b.name);
+    won.append(badgeArt(b, true), words); box.append(won);
+  });
+  return box;
+}
+function praiseNotice(p) {       // tap mode: the pass came back on time
+  if (!p || p.n === praiseSeen) return;
+  praiseSeen = p.n;
+  showPopup("ok", `Welcome back, ${p.student}`, "", praiseLine(p));
+}
+// A student asks for their own card: press the button, then scan. That scan checks nobody in and doesn't touch the pass.
+const MINE_MS = 15000;
+let asking = false;
+function setAsking(on) { asking = on; document.body.classList.toggle("asking", on); }
+function askMine() {
+  showPopup("mine", "Scan your ID to see your streaks", "", null, MINE_MS);
+  setAsking(true);
+  if (!$("scanTest").hidden) $("testId").focus();
+}
+function showMine(c) {
+  const box = el("div", "mycard", ""), streaks = el("div", "mystreaks", ""), badges = el("div", "mybadges", "");
+  for (const [k, words] of [["attendance", "on time in a row"], ["hall_pass", "pass days back on time in a row"]]) {
+    const p = c.procedures[k];
+    if (!p) continue;
+    const d = el("div", "", "");
+    d.append(el("b", "", p.streak), el("span", "", words), el("small", "", `Best: ${p.best}`)); streaks.append(d);
+  }
+  // Every badge earned, and only the next one to aim for of each kind.
+  const next = new Set();
+  c.badges.forEach(b => {
+    const kind = b.procedure + b.kind;
+    if (!b.on && next.has(kind)) return;
+    if (!b.on) next.add(kind);
+    const d = el("div", "", "");
+    d.append(badgeArt(b, !!b.on), el("span", "", b.name), el("small", "", b.on ? "Earned" : `${b.need - b.have} to go`)); badges.append(d);
+  });
+  if (c.check_in_first) box.append(el("div", "note", "You haven't checked in yet. Close this and scan again to check in."));
+  const cal = el("div", "daygrid", ""); cal.append(el("small", "", gridLabel(c)), dayGrid(c.days, c.today, 18));
+  box.append(streaks, badges, cal);
+  showPopup("mine", c.student, "", box, MINE_MS);
+}
+function submitMine(code) {
+  setAsking(false);
+  post("/api/my-streaks", {id: code}).then(r => r.json().then(j => r.ok ? showMine(j) : showPopup("block", "Student ID", j.detail)))
+    .catch(() => showPopup("block", "Student ID", "Can't reach the server. Please see your teacher."));
+}
+
 // ---- ID scan mode: a USB scanner types the ID and presses Enter, like a very fast keyboard.
 let idleTimer = null, wasScan = false, buf = "", times = [], lastCode = "", lastCodeAt = 0, msgTimer = null;
 function showScan(res, status) {
@@ -109,13 +177,14 @@ function showScan(res, status) {
   const verdict = res.result === "checked_in" ? {"on-time": "On time", "tardy": "Tardy"}[res.status] || "Very late" : "";
   const cls = verdict ? (res.status === "on-time" ? "ok" : "warn") : res.result === "returned" && res.over ? "warn" : ok ? "ok"
     : ["queued", "waiting", "already_in", "closed"].includes(res.result) ? "info" : "bad";
-  const text = res.message || "Something went wrong. Please see your teacher.";
+  const text = res.message || "Something went wrong. Please see your teacher.", praise = praiseLine(res.praise);
+  if (!$("popup").hidden) closePopup();      // e.g. the last student's card is still up
   if (!scanMode()) {             // tap mode: the tiles stay, the answer pops up
-    showPopup(cls === "bad" ? "block" : cls, verdict || res.student || "Student ID", verdict || !res.student ? text : text.replace(res.student + ": ", ""));
+    showPopup(cls === "bad" ? "block" : cls, verdict || res.student || "Student ID", verdict || !res.student ? text : text.replace(res.student + ": ", ""), praise);
     return;
   }
   const m = $("scanMsg");
-  m.replaceChildren(...(verdict ? [el("div", "verdict", verdict)] : []), el("div", "", text));
+  m.replaceChildren(...(verdict ? [el("div", "verdict", verdict)] : []), el("div", "", text), ...(praise ? [praise] : []));
   m.className = "show " + cls;
   clearTimeout(msgTimer); msgTimer = setTimeout(() => { m.className = ""; }, 7000);
 }
@@ -123,6 +192,7 @@ function submitScan(code, typed) {
   const now = Date.now();
   if (code === lastCode && now - lastCodeAt < 1500) return;   // scanners often read a card twice
   lastCode = code; lastCodeAt = now;
+  if (asking) { submitMine(code); return; }
   post("/api/scan", {id: code}).then(r => r.json().then(j => showScan(j, r.status)))
     .catch(() => showScan({result: "error", message: "Can't reach the pass server. Please see your teacher."}));
 }
@@ -215,7 +285,7 @@ function layout() {
     g.style.setProperty("--pl", Math.max(12, Math.min(best.th * 0.14, 24)) + "px");
   }
 }
-window.addEventListener("resize", () => { if (S) layout(); });
+new ResizeObserver(() => { if (S && !scanMode()) layout(); }).observe($("main"));     // the window, or a banner above or below it
 if (document.fonts) document.fonts.ready.then(() => { if (S) layout(); });
 
 function render() {
@@ -244,7 +314,8 @@ function render() {
 }
 if (location.hash.length > 1) show(decodeURIComponent(location.hash.slice(1)));  // e.g. /#3 opens period 3
 connect((s, left) => {
-  S = s; leftNow = left; setPill(s); lateNotice(s.late_notice);
+  S = s; leftNow = left; setPill(s); lateNotice(s.late_notice); praiseNotice(s.praise_notice);
+  $("mine").hidden = s.settings.acknowledge !== "on" || !scannerOn();
   const susp = passOn(s) && s.settings.passes_suspended === "on";
   $("susp").hidden = !susp;
   $("closed").hidden = susp || !s.closed;
