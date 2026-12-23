@@ -19,14 +19,14 @@ Either one can be turned off in **Settings → Procedures**. That hides it and k
 
 That sets up the virtualenv and dependencies the first time, then starts the server and prints the
 kiosk, display and admin addresses. To change settings, copy `.env.example` to `.env` and edit it
-(for example `CLASSROOM_ADMIN_PIN=1234`). Manual equivalent:
+(for example `PORT=8080`). Manual equivalent:
 
     pip install -r requirements.txt
     uvicorn classroom.app:app --host 0.0.0.0 --port 8000
 
 **Trying it after school:** `venv/bin/python tools/practice.py` (Windows: `venv\Scripts\python tools\practice.py`) runs a practice
 school day that starts now, on http://localhost:8001/admin.html. Classes last 12 minutes, and made-up students scan in, take the pass and
-come back. It starts with nine made-up weeks of history, so there are streaks and badges to see. It keeps its own data, so your real students and records aren't touched. Add `--no-students` to do the scanning yourself.
+come back. It starts with nine made-up weeks of history, so there are streaks and badges to see. The admin password there is `practice day`. It keeps its own data, so your real students and records aren't touched. Add `--no-students` to do the scanning yourself.
 
 | Page | URL |
 |---|---|
@@ -34,15 +34,29 @@ come back. It starts with nine made-up weeks of history, so there are streaks an
 | Hallway display | `http://<host>:8000/display.html` |
 | Admin | `http://<host>:8000/admin.html` (CATSv3's `/dashboard` and `/admin` lead here too) |
 
-**Set an admin PIN** so only you can open the admin pages (they show student IDs): put
-`CLASSROOM_ADMIN_PIN=1234` in `.env`.
+## Admin password
+
+The admin pages show student records, so they always need a password. The kiosk and hallway display don't.
+
+- **First time:** open the Admin page **on the computer that runs the server** (`http://localhost:8000/admin.html`) and choose one. Other
+  computers can't create the first password, so nobody else on the network can claim it. The Pi installer asks for it instead.
+- **Updating from a version with a PIN:** the Admin page asks for your PIN one last time, from any computer, and then has you choose a password.
+  After that the PIN does nothing, and you can delete the `CLASSROOM_ADMIN_PIN` line from `.env`.
+- **Rules:** at least 10 characters and not just numbers. A few unrelated words work well.
+- **Staying signed in:** 12 hours, or until you press **Sign out**, close the browser or the server restarts. Ten wrong tries from one
+  computer make that computer wait five minutes.
+- **Change it:** **Settings → Admin Password**. Every other device is signed out.
+- **Forgot it:** on the computer that runs the server, run `venv/bin/python tools/set_password.py` (Windows: `venv\Scripts\python tools\set_password.py`).
+
+Only a salted hash is saved, in `data/password.json`. The pages use plain `http`, so the password isn't encrypted on its way across the
+network. Don't reuse one from your other accounts.
 
 ## Student IDs and privacy
 
 Attendance follows the same rules. Rosters carry a student ID, but IDs are **never** sent to the kiosk or the hallway display; only
-the PIN-protected admin endpoints return them. In the admin pages IDs are masked
+the password-protected admin endpoints return them. In the admin pages IDs are masked
 (`••••567`) until you tick **Show student IDs**. Real student data lives in `data/` (git-ignored):
-`roster.json`, `schedules.json`, `settings.json` and `records.db` (check-ins, pass trips, pass bank and detentions). Don't commit that folder.
+`roster.json`, `schedules.json`, `settings.json`, `password.json` and `records.db` (check-ins, pass trips, pass bank and detentions). Don't commit that folder.
 
 ## Set up your room
 
@@ -168,7 +182,7 @@ Two students with the same name in one period are listed as `Name` and `Name (2)
 | Variable | Meaning |
 |---|---|
 | `CLASSROOM_APP_NAME` | the name shown on every page (default Keel) |
-| `CLASSROOM_ADMIN_PIN` | PIN required for admin pages and endpoints |
+| `CLASSROOM_ADMIN_PIN` | the PIN of an older version, asked for once when you create the [admin password](#admin-password) |
 | `CLASSROOM_DATA` | data folder (default `./data`) |
 | `CLASSROOM_ROSTER` | roster file (default `<data>/roster.json`, seeded from `roster.sample.json`) |
 | `CLASSROOM_SECONDS` | starting trip length in seconds (default 420). A length chosen in admin Settings overrides it |
@@ -219,7 +233,7 @@ so it survives a restart. While it is on:
 - The line is **frozen**: nobody is skipped while suspended, and when you resume the next student gets a fresh time to scan.
 - **Add a student by name → Start trip now** still works, so you can always override.
 - In tap mode with the physical pass, the server can stop students joining the line but cannot physically lock the pass.
-- It works whether or not the pass bank is on, and it needs the admin PIN like all admin changes.
+- It works whether or not the pass bank is on, and it needs the admin password like all admin changes.
 
 ## Pass bank (pass limits, late penalties, holds)
 
@@ -255,7 +269,7 @@ Tested only by dry run so far (`--dry-run` prints every step and changes nothing
     ./deploy/pi-install.sh --hostname classroom          # try it first with --dry-run
     sudo reboot
 
-It installs the packages, builds the virtualenv (with the system GPIO libraries), asks for an admin PIN, runs the
+It installs the packages, builds the virtualenv (with the system GPIO libraries), asks for an admin password, runs the
 server as a systemd service (`classroom`, starts at boot and restarts if it stops), and opens the kiosk full screen at
 every login (desktop autologin on, screen blanking off). Use `--no-kiosk` for a server with no screen.
 Check it: `systemctl status classroom`, logs: `journalctl -u classroom -f`.
@@ -305,9 +319,8 @@ on Sensor with the controls hidden; a laptop starts with them shown.
 **Pass length:** admin **Settings → Pass Length** (1 to 60 minutes). It applies from the next trip: a student who is already out keeps
 the length they started with, and each trip in the log remembers the length it was given.
 
-**Shut down / Restart:** admin **Settings → This Computer**. For safety it only works when an admin PIN is set (otherwise anyone on
-the network could use it), and it needs a one-time rule on the Pi that lets the server's user run exactly `systemctl poweroff` and
-`systemctl reboot`. A fresh `./deploy/pi-install.sh` adds it. For an install you already have, run
+**Shut down / Restart:** admin **Settings → This Computer**. It needs a one-time rule on the Pi that lets the server's
+user run exactly `systemctl poweroff` and `systemctl reboot`. A fresh `./deploy/pi-install.sh` adds it. For an install you already have, run
 `./deploy/pi-install.sh --power-only` and then `sudo systemctl restart classroom`. On a Mac or any computer without that rule the
 buttons stay greyed out with a note saying why. A trip that is open when you shut down is kept in the log as "No return logged".
 

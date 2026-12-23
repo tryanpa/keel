@@ -130,12 +130,11 @@ def test_teacher_list_and_mentions(room):
     assert get()["mention"] == []                                  # old news
 
 
-def test_teacher_pages_need_the_pin(tmp_path, monkeypatch):
+def test_teacher_pages_need_the_password():
     from fastapi.testclient import TestClient
     from classroom.app import create_app
     from classroom.db import TripLog
     from classroom.state import PassState
-    monkeypatch.setenv("CLASSROOM_ADMIN_PIN", "42")
     c = TestClient(create_app(PassState({}), log=TripLog()))
     assert c.get("/api/admin/acknowledgments").status_code == 401
     assert c.get("/api/admin/acknowledgments/student?period=1&name=x").status_code == 401

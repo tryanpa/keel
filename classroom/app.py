@@ -1,14 +1,14 @@
 import asyncio
 import json
 import os
-import secrets
+import re
 import shutil
 from datetime import datetime
 from html import escape
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -18,6 +18,8 @@ from .acknowledge import Acknowledge
 from .acknowledge_api import acknowledge_routes
 from .attendance import Attendance
 from .attendance_api import attendance_routes, check_in_message
+from .auth import Auth
+from .auth_api import auth_routes, password_route
 from .bank import Bank
 from . import roster as rosterlib
 from . import stats
@@ -91,7 +93,7 @@ def scan_message(r: dict, window: Optional[dict] = None) -> str:
 
 def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] = None,
                log: Optional[TripLog] = None, roster_path: Optional[Path] = None,
-               schedules: Optional[Schedules] = None) -> FastAPI:
+               schedules: Optional[Schedules] = None, auth: Optional[Auth] = None) -> FastAPI:
     owns_state = state is None
     if state is None:
         data = Path(os.environ.get("CLASSROOM_DATA", ROOT / "data"))
@@ -107,6 +109,9 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
         if not schedule_path.exists():
             shutil.copy(ROOT / "schedules.sample.json", schedule_path)
         schedules = Schedules(schedule_path)
+        # The PIN is only asked for once, to create the password on an install that still has one.
+        auth = auth or Auth(data / "password.json", pin=os.environ.get("CLASSROOM_ADMIN_PIN", ""))
+    auth = auth or Auth()     # no password yet: the admin pages stay locked
     if log is not None:
         state.log = log
         state.bank = Bank(log)
@@ -126,7 +131,6 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
             state.set_setting("simulator", "off")  # a real install starts on the sensor
         if "test_controls" not in saved and state.sensor_configured:
             state.set_setting("test_controls", "hide")  # and starts with the test controls hidden
-    admin_pin = os.environ.get("CLASSROOM_ADMIN_PIN")
 
     app = FastAPI(title=branding.APP_NAME)
     app.state.pass_state = state
@@ -196,10 +200,6 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
     class Docked(BaseModel):
         docked: bool
 
-    @app.get("/api/auth")
-    def auth_info():
-        return {"pin_required": bool(admin_pin)}
-
     @app.get("/api/state")
     def get_state():
         return snapshot()
@@ -263,11 +263,8 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
             clients.pop(socket, None)
 
     # ----------------------------------------------------------------- admin
-    def require_pin(x_admin_pin: Optional[str] = Header(None)):
-        if admin_pin and not secrets.compare_digest((x_admin_pin or "").encode(), admin_pin.encode()):
-            raise HTTPException(401, "Admin PIN required")
-
-    admin = APIRouter(prefix="/api/admin", dependencies=[Depends(require_pin)])
+    admin = APIRouter(prefix="/api/admin", dependencies=[Depends(auth_routes(app, auth))])
+    password_route(admin, auth)
 
     def parse_range(start, end):
         try:
@@ -362,8 +359,6 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
 
     @admin.get("/system")
     def system_info():
-        if not admin_pin:
-            return {"can_power": False, "why": "Set an admin PIN (CLASSROOM_ADMIN_PIN) to turn this on."}
         if not power.available():
             return {"can_power": False, "why": "Not available on this computer. On the Pi, run ./deploy/pi-install.sh --power-only."}
         return {"can_power": True, "why": ""}
@@ -372,8 +367,6 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
     def system_power(action: str, body: PowerBody):
         if action not in power.ACTIONS:
             raise HTTPException(404, "Unknown action")
-        if not admin_pin:  # never let an open admin page power the computer off
-            raise HTTPException(403, "Set an admin PIN (CLASSROOM_ADMIN_PIN) before using this")
         if not body.confirm:
             raise HTTPException(422, "Confirmation required")
         if not power.available():
@@ -639,6 +632,9 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
 
     def page(name: str) -> HTMLResponse:
         html = (STATIC / name).read_text(encoding="utf-8").replace("{{APP_NAME}}", escape(branding.APP_NAME))
+        # Name each script and style by when it last changed, so an update is never mixed with old copies the browser kept.
+        html = re.sub(r'((?:src|href)=")([a-z]+\.(?:js|css))"',
+                      lambda m: f'{m[1]}{m[2]}?v={int((STATIC / m[2]).stat().st_mtime)}"', html)
         return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
     @app.get("/", include_in_schema=False)

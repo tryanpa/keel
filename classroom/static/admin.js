@@ -35,22 +35,20 @@ let showIds = store.get("ids") === "1";
 const idText = id => !id ? "—" : showIds ? id : "•".repeat(Math.max(0, id.length - 3)) + id.slice(-3);
 
 // ---------------------------------------------------------------------- api
-let PIN = store.get("pin");
+store.set("pin", "");       // older versions kept the PIN here
 class ApiError extends Error {
   constructor(status, data) {
     super(data && typeof data.detail === "string" ? data.detail : `Request failed (${status})`);
     this.status = status; this.data = data;
   }
 }
-async function rawFetch(path, opts, retry = true) {
-  const r = await fetch(path, {...opts, headers: {"Content-Type": "application/json", "X-Admin-Pin": PIN}});
-  if (r.status === 401 && retry) {
-    const p = prompt("Admin PIN");
-    if (p === null) throw new ApiError(401, {detail: "Admin PIN required"});
-    PIN = p; store.set("pin", p);
-    return rawFetch(path, opts, false);
-  }
-  return r;
+async function rawFetch(path, opts, wait = true) {
+  const r = await fetch(path, {...opts, headers: {"Content-Type": "application/json"}});
+  if (r.status !== 401) return r;
+  const signedIn = signIn();
+  if (!wait) return r;
+  await signedIn;
+  return fetch(path, {...opts, headers: {"Content-Type": "application/json"}});
 }
 async function api(path, {method = "GET", body} = {}) {
   const r = await rawFetch(path, {method, body: body ? JSON.stringify(body) : undefined});
@@ -65,6 +63,65 @@ async function download(path, filename) {
   const a = h("a", {href: url, download: filename}); document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+
+// ----------------------------------------------------------------- sign in
+// Covers the page until the teacher is signed in. Also used when a session runs out, so the page underneath is kept.
+let signingIn = null;
+const signIn = () => signingIn || (signingIn = openGate().finally(() => { signingIn = null; }));
+function passwordField(label, autocomplete) {
+  const input = h("input", {type: "password", autocomplete, required: true, maxlength: 200, "aria-label": label});
+  return {input, el: h("label", {class: "field"}, h("span", null, label), input)};
+}
+function showPasswords(...inputs) {
+  return h("label", {class: "showpw"}, h("input", {type: "checkbox", onchange: e => inputs.forEach(i => { i.type = e.target.checked ? "text" : "password"; })}), " Show password");
+}
+const PASSWORD_HINT = "At least 10 characters, and not just numbers. A few unrelated words work well.";
+async function openGate() {
+  let a;
+  while (!a) {
+    try { a = await (await fetch("/api/auth")).json(); }
+    catch (e) { await new Promise(done => setTimeout(done, 2000)); }     // the server is restarting
+  }
+  if (a.signed_in) return;
+  const shell = document.querySelector(".shell"), gate = h("div", {class: "gate", role: "dialog", "aria-modal": "true", "aria-labelledby": "gateTitle"});
+  const title = t => h("h2", {id: "gateTitle"}, t), problem = h("div", {class: "errbox", role: "alert", hidden: true});
+  shell.inert = true; $("status").inert = true;
+  document.body.append(gate);
+  if (a.setup === "elsewhere") {
+    gate.append(h("div", {class: "card gatebox"}, title("Create the admin password"),
+      h("div", {class: "help"}, "There is no password yet. For safety, the first one has to be created on the computer that runs the server. Open this page there, at ",
+        h("code", null, `http://localhost${location.port ? ":" + location.port : ""}/admin.html`), ", or run ", h("code", null, "tools/set_password.py"), ". Then reload this page.")));
+    return new Promise(() => {});
+  }
+  const pin = a.setup === "pin" ? passwordField("Current admin PIN", "off") : null;
+  const pass = passwordField(a.setup ? "New password" : "Password", a.setup ? "new-password" : "current-password");
+  const again = a.setup ? passwordField("New password again", "new-password") : null;
+  const go = h("button", {class: "btn primary", type: "submit"}, a.setup ? "Create password" : "Sign in");
+  await new Promise(done => {
+    const form = h("form", {class: "card gatebox", onsubmit: async e => {
+      e.preventDefault(); problem.hidden = true;
+      const fail = (text, field) => { problem.textContent = text; problem.hidden = false; field.input.focus(); field.input.select(); };
+      if (again && again.input.value !== pass.input.value) return fail("The two passwords don't match.", again);
+      go.disabled = true;
+      try {
+        const r = await fetch(a.setup ? "/api/auth/setup" : "/api/auth/login", {method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({password: pass.input.value, pin: pin ? pin.input.value : undefined})});
+        if (r.ok) return done();
+        fail(new ApiError(r.status, await r.json().catch(() => null)).message, pin && r.status === 403 ? pin : pass);
+      } catch (err) { fail("Can't reach the server. Try again in a moment.", pass); }
+      finally { go.disabled = false; }
+    }}, title(a.setup ? "Create an admin password" : "Sign in"),
+      a.setup ? h("div", {class: "help"}, pin ? "The admin pages now use a password instead of the PIN. Enter your PIN one last time, then choose a password." : "It protects the admin pages, which show student records.") : null,
+      h("input", {type: "text", autocomplete: "username", value: "admin", hidden: true, "aria-hidden": "true"}),      // so password managers file it properly
+      pin && pin.el, pass.el, a.setup ? h("div", {class: "help"}, PASSWORD_HINT) : null, again && again.el,
+      showPasswords(...[pin, pass, again].filter(Boolean).map(f => f.input)), problem, go,
+      a.setup ? null : h("div", {class: "help"}, "Forgot it? Run ", h("code", null, "tools/set_password.py"), " on the computer that runs the server."));
+    gate.append(form);
+    (pin || pass).input.focus();
+  });
+  gate.remove(); shell.inert = false; $("status").inert = false;
+}
+
 let rosterCache = null;
 const getRoster = async () => rosterCache || (rosterCache = await api("/api/admin/roster"));
 const periodKeys = r => Object.keys(r).sort((a, b) => (isNaN(a) || isNaN(b)) ? a.localeCompare(b) : a - b);
@@ -512,7 +569,7 @@ views.data = async alive => {
 // A titled block inside an open section.
 const subBlock = (title, ...right) => h("div", {class: "sub"}, h("div", {class: "row subhead"}, h("div", {class: "label grow"}, title), ...right));
 
-// Shut down or restart the computer this server runs on. Needs an admin PIN and the one-time sudo rule.
+// Shut down or restart the computer this server runs on. Needs the one-time sudo rule.
 function computerCard(alive) {
   const c = h("div"), msg = h("div", {class: "help", style: "margin-top:12px"});
   const down = btn("Shut down", () => go("shutdown"), "danger"), again = btn("Restart", () => go("restart"));
@@ -536,6 +593,24 @@ function computerCard(alive) {
     if (!r.can_power) msg.textContent = r.why;
   }).catch(() => { msg.textContent = "Could not check this computer."; });
   return c;
+}
+
+function passwordCard() {
+  const current = passwordField("Current password", "current-password"), next = passwordField("New password", "new-password"), again = passwordField("New password again", "new-password");
+  const all = [current.input, next.input, again.input], msg = h("div", {role: "status", hidden: true}), save = h("button", {class: "btn", type: "submit"}, "Change password");
+  const say = (text, cls) => { msg.textContent = text; msg.className = cls; msg.hidden = false; };
+  return h("form", {class: "pwform", onsubmit: async e => {
+    e.preventDefault();
+    if (next.input.value !== again.input.value) return say("The two new passwords don't match.", "errbox");
+    save.disabled = true;
+    try {
+      await api("/api/admin/password", {method: "POST", body: {current: current.input.value, password: next.input.value}});
+      all.forEach(i => { i.value = ""; });
+      say("Password changed. Every other device has been signed out.", "okbox");
+    } catch (err) { say(errText(err), "errbox"); }
+    save.disabled = false;
+  }}, h("input", {type: "text", autocomplete: "username", value: "admin", hidden: true, "aria-hidden": "true"}),
+    current.el, next.el, h("div", {class: "help"}, PASSWORD_HINT), again.el, showPasswords(...all), h("div", null, save), msg);
 }
 
 // Live readings from the real sensor, for tuning the pass and holder. Polls while the page is open.
@@ -719,6 +794,7 @@ views.settings = async alive => {
     sensor);
   view.append(h("h2", null, "Settings"), h("div", {class: "lead"}, "Click a section to open it. Changes save right away and apply to the kiosk and hallway display."),
     procedures, rules, praise, interaction, buffer, passLength, bottomBar, theme, countdown, testing,
+    section("Admin Password", () => "Change the password", passwordCard()),
     section("This Computer", () => "Shut down or restart", computerCard(alive)), msg);
   current.onState = s => {
     syncLength(s);
@@ -737,6 +813,10 @@ views.settings = async alive => {
 startClock($("clock"));
 $("showIds").checked = showIds;
 $("showIds").addEventListener("change", e => { showIds = e.target.checked; store.set("ids", showIds ? "1" : ""); if (current.onIds) current.onIds(); });
+$("signOut").addEventListener("click", async () => {
+  try { await fetch("/api/auth/logout", {method: "POST"}); } catch (e) { return alert("Can't reach the server, so you are still signed in."); }
+  location.reload();
+});
 function showModules(s) {     // pages of a procedure that is off are hidden
   document.querySelectorAll("#nav [data-mod]").forEach(a => {
     a.hidden = s.settings[a.dataset.mod] !== "on" || (a.dataset.mod === "detention" && !attendanceOn(s));
@@ -745,12 +825,7 @@ function showModules(s) {     // pages of a procedure that is off are hidden
 async function boot() {     // called once every page script has loaded
   let signedIn = false;
   connect((s, left) => { latest = s; window.leftNow = left; setPill(s); showModules(s); if (signedIn) refreshToday(s); drawBar(s, left); if (current.onState) current.onState(s, left); });
-  try {
-    const a = await (await fetch("/api/auth")).json();
-    $("pinNote").textContent = a.pin_required ? "Protected by the admin PIN." : "No admin PIN is set. Anyone on this network can open this page and see student IDs. Start the server with CLASSROOM_ADMIN_PIN to require one.";
-    $("pinNote").classList.toggle("warn", !a.pin_required);
-    if (a.pin_required && !PIN) await api("/api/admin/ping");
-  } catch (e) { /* views report their own errors */ }
+  await signIn();
   signedIn = true;
   route();
 }

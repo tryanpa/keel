@@ -17,6 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PASS_SECONDS = 90
+PASSWORD = "practice day"      # made-up students, and only this computer can open it
 
 
 def school_day(now: datetime, minutes: int, passing: int = 2, most: int = 8) -> dict:
@@ -153,13 +154,16 @@ def main() -> None:
     sys.path.insert(0, str(ROOT))
     past_weeks(folder, roster, datetime.now(), random.Random())
     import uvicorn
+    from classroom.auth import Auth
+
+    Auth(folder / "password.json").set_password(PASSWORD)
     from classroom.app import app
 
     base, buffer = f"http://localhost:{args.port}", max(1, args.minutes // 5)
     print(f"\n  Practice day: {len(roster)} classes of {args.minutes} minutes. The first starts in 1 to 2 minutes."
           f"\n  Passes open {plural(buffer)} in and close {plural(buffer)} before the end.\n"
           f"\n  To see a student's streaks: press My streaks and badges on the kiosk, then type an ID from the Roster page.\n"
-          f"\n  Teacher pages: {base}/admin.html\n  Kiosk:         {base}/\n  Press Ctrl+C to stop.\n", flush=True)
+          f"\n  Teacher pages: {base}/admin.html   (password: {PASSWORD})\n  Kiosk:         {base}/\n  Press Ctrl+C to stop.\n", flush=True)
     stop = threading.Event()
     if not args.no_students:
         threading.Thread(target=students, args=(f"http://127.0.0.1:{args.port}", roster, stop), daemon=True).start()
