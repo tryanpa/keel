@@ -59,7 +59,7 @@ class Served(BaseModel):
 
 def attendance_routes(admin: APIRouter, att: Attendance, known: Callable[[str, str], str],
                       broadcast: Callable[[], Awaitable[None]]) -> None:
-    """Add the routes to the PIN-protected admin router. `known` returns a rostered student's ID or raises 404."""
+    """Add the routes to the password-protected admin router. `known` returns a rostered student's ID or raises 404."""
 
     def today() -> str:
         return att.now().date().isoformat()

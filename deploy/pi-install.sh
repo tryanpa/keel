@@ -6,12 +6,12 @@
 #                                             (SERVER = hostname or IP, default classroom.local)
 #
 # Options: --dry-run (print what would happen, change nothing)   --no-kiosk (server only)
-#          --hostname NAME   --gpio-pin N (default 17)   --pin ADMIN_PIN
+#          --hostname NAME   --gpio-pin N (default 17)
 #          --split [--rotate 90|180|270]   one tall screen: hallway display on top, kiosk below (see README)
 #          --power-only   just allow the admin page's Shut down / Restart buttons (for an existing install)
 set -euo pipefail
 
-MODE=server; SERVER=classroom.local; DRY=0; KIOSK=1; NEWHOST=""; GPIO=17; ADMIN_PIN=""; PIN_SET=0; POWER_ONLY=0; SPLIT=0; ROTATE=0
+MODE=server; SERVER=classroom.local; DRY=0; KIOSK=1; NEWHOST=""; GPIO=17; POWER_ONLY=0; SPLIT=0; ROTATE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     display) MODE=display; if [ $# -gt 1 ] && [ "${2#--}" = "$2" ]; then SERVER="$2"; shift; fi ;;
@@ -22,7 +22,6 @@ while [ $# -gt 0 ]; do
     --rotate) ROTATE="$2"; shift ;;
     --hostname) NEWHOST="$2"; shift ;;
     --gpio-pin) GPIO="$2"; shift ;;
-    --pin) ADMIN_PIN="$2"; PIN_SET=1; shift ;;
     -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
@@ -101,11 +100,14 @@ run touch venv/.classroom-deps
 
 if [ ! -f .env ]; then
   say "Settings (.env)"
-  if [ "$PIN_SET" = 0 ] && [ -t 0 ]; then read -r -p "  Admin PIN for the admin pages (blank = none): " ADMIN_PIN; fi
-  { [ -n "$ADMIN_PIN" ] && echo "CLASSROOM_ADMIN_PIN=$ADMIN_PIN"; echo "CLASSROOM_GPIO_PIN=$GPIO"; } | write "$DIR/.env"
+  echo "CLASSROOM_GPIO_PIN=$GPIO" | write "$DIR/.env"
 else
   echo "  (keeping your existing .env)"
 fi
+
+say "Admin password"
+if [ -t 0 ] || [ "$DRY" = 1 ]; then run venv/bin/python tools/set_password.py --if-missing
+else echo "  Not asked for (no keyboard here). Set it with: venv/bin/python tools/set_password.py"; fi
 
 say "Starting the server at every boot (systemd service: classroom)"
 write /etc/systemd/system/classroom.service <<UNIT

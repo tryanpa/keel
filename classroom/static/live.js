@@ -23,7 +23,7 @@ function phaseOf(s) {
 
 // ---------------------------------------------- today's numbers, shared by Live and the bar
 const today = {day: null, trips: 0, over: 0, mention: [], version: 0, key: null, next: 0, retry: 0, busy: false};
-// Never asks for the PIN: this runs on every page, all the time. The page itself asks.
+// Runs on every page, all the time, so it doesn't wait for a sign-in: rawFetch shows the form and the next refresh catches up.
 async function quietGet(path) {
   const r = await rawFetch(path, {}, false);
   if (!r.ok) throw new ApiError(r.status, null);

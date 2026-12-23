@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")"
 
-# Settings from .env (CLASSROOM_ADMIN_PIN, CLASSROOM_SECONDS, PORT, ...)
+# Settings from .env (CLASSROOM_DATA, CLASSROOM_SECONDS, PORT, ...)
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
 PORT="${PORT:-8000}"
 
@@ -37,7 +37,10 @@ echo
 echo "  Kiosk:    http://$HOST:$PORT/"
 echo "  Display:  http://$HOST:$PORT/display.html"
 echo "  Admin:    http://$HOST:$PORT/admin.html"
-[ -z "$CLASSROOM_ADMIN_PIN" ] && echo "  (No admin PIN set: add CLASSROOM_ADMIN_PIN=1234 to .env to require one)"
+if [ ! -f "${CLASSROOM_DATA:-data}/password.json" ]; then
+  if [ -n "$CLASSROOM_ADMIN_PIN" ]; then echo "  (New: the Admin page will ask for your PIN once, then have you choose a password)"
+  else echo "  (No admin password yet: open http://localhost:$PORT/admin.html on this computer to create it)"; fi
+fi
 echo "  Press Ctrl+C to stop."
 echo
 

@@ -8,6 +8,7 @@ from classroom.app import create_app
 from classroom.db import TripLog, open_records
 from classroom.schedule import Schedules, clean_schedules
 from classroom.state import PassState
+from conftest import teacher
 
 ROSTER = {"1": [{"name": "Ava Johnson", "id": "1234567"}, {"name": "Ben Carter", "id": "7654321"}],
           "2": [{"name": "Ava Johnson", "id": "1234567"}, {"name": "Cy Young", "id": "5555555"}]}
@@ -32,14 +33,12 @@ class Clock:
 
 
 @pytest.fixture
-def room(tmp_path, monkeypatch):
-    monkeypatch.delenv("CLASSROOM_ADMIN_PIN", raising=False)
+def room(tmp_path):
     clock = Clock()
     state = PassState({}, 420, clock=clock)
     state.set_roster(ROSTER)
-    app = create_app(state, settings_path=tmp_path / "s.json", log=TripLog(), roster_path=tmp_path / "r.json",
-                     schedules=Schedules(tmp_path / "schedules.json", SCHEDULES))
-    c = TestClient(app)
+    c = teacher(state, settings_path=tmp_path / "s.json", log=TripLog(), roster_path=tmp_path / "r.json",
+                schedules=Schedules(tmp_path / "schedules.json", SCHEDULES))
     c.put("/api/admin/settings", json={"identify": "scan"})
     c.clock, c.state = clock, state
     c.scan = lambda sid: c.post("/api/scan", json={"id": sid}).json()
@@ -226,8 +225,7 @@ def test_csv_export_and_detention(room):
     assert room.delete(f"/api/admin/detentions/{det}").status_code == 200 and room.delete(f"/api/admin/detentions/{det}").status_code == 404
 
 
-def test_attendance_is_behind_the_pin_and_ids_stay_off_public_screens(tmp_path, monkeypatch):
-    monkeypatch.setenv("CLASSROOM_ADMIN_PIN", "1234")
+def test_attendance_is_behind_the_password_and_ids_stay_off_public_screens():
     clock = Clock(); clock.at(MON, "08:20")
     state = PassState({}, clock=clock); state.set_roster(ROSTER)
     c = TestClient(create_app(state, log=TripLog(), schedules=Schedules(items=SCHEDULES)))

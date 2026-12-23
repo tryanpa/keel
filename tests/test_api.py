@@ -6,21 +6,18 @@ from fastapi.testclient import TestClient
 from classroom.app import create_app
 from classroom.db import TripLog
 from classroom.state import PassState
+from conftest import teacher
 
 ROSTER = {"1": [{"name": "Ava Johnson", "id": "1234567"}, {"name": "Ben Carter", "id": "7654321"}]}
 
 
 @pytest.fixture
-def env(tmp_path, monkeypatch):
-    monkeypatch.delenv("CLASSROOM_ADMIN_PIN", raising=False)
-
-    def make(pin=None):
-        if pin:
-            monkeypatch.setenv("CLASSROOM_ADMIN_PIN", pin)
+def env(tmp_path):
+    def make(signed_in=True):
         state = PassState({})
         state.set_roster(ROSTER)
         paths = dict(settings_path=tmp_path / "s.json", log=TripLog(), roster_path=tmp_path / "r.json")
-        return TestClient(create_app(state, **paths)), state, paths
+        return (teacher(state, **paths) if signed_in else TestClient(create_app(state, **paths))), state, paths
     return make
 
 
@@ -43,14 +40,17 @@ def test_bottom_bar_settings(env):
     assert s["footer_day"] == "off" and s["footer_seconds"] == "0"
 
 
-def test_pin_protects_every_admin_route(env):
-    c, _, _ = env("1234")
-    assert c.get("/api/auth").json() == {"pin_required": True}
+def test_password_protects_every_admin_route(env):
+    c, _, _ = env(signed_in=False)
     for method, url in [("get", "/api/admin/roster"), ("get", "/api/admin/log"), ("get", "/api/admin/stats"),
                         ("get", "/api/admin/log.csv"), ("post", "/api/admin/queue/clear")]:
         assert getattr(c, method)(url).status_code == 401, url
-        assert getattr(c, method)(url, headers={"X-Admin-Pin": "nope"}).status_code == 401
-    assert c.get("/api/admin/roster", headers={"X-Admin-Pin": "1234"}).status_code == 200
+    paths = {p: ops for p, ops in c.app.openapi()["paths"].items() if p.startswith("/api/admin")}
+    assert len(paths) > 30
+    for url, ops in paths.items():      # every one, and any added later
+        for method in ops:
+            assert c.request(method, url.replace("{", "").replace("}", "")).status_code == 401, url
+    assert env()[0].get("/api/admin/roster").status_code == 200
     assert c.get("/api/state").status_code == 200  # kiosk/display stay open
 
 
@@ -188,8 +188,8 @@ def test_sensor_test_endpoints(env):
     assert c.get("/api/admin/sensor").json()["events"] == []
 
 
-def test_sensor_test_needs_the_pin(env):
-    c, _, _ = env("1234")
+def test_sensor_test_needs_the_password(env):
+    c, _, _ = env(signed_in=False)
     assert c.get("/api/admin/sensor").status_code == 401
     assert c.post("/api/admin/sensor/reset").status_code == 401
 
@@ -255,8 +255,8 @@ def test_teacher_can_add_start_and_remove(env):
     assert "Identified by" in c.get("/api/admin/log.csv").text and "teacher" in c.get("/api/admin/log.csv").text
 
 
-def test_new_admin_endpoints_need_the_pin(env):
-    c, _, _ = env("1234")
+def test_new_admin_endpoints_need_the_password(env):
+    c, _, _ = env(signed_in=False)
     for method, url, body in [("post", "/api/admin/queue/add", {"period": "1", "student": "Ava Johnson"}),
                               ("post", "/api/admin/queue/start", {"period": "1", "student": "Ava Johnson"}),
                               ("delete", "/api/admin/queue/1/Ava Johnson", None)]:
@@ -300,24 +300,22 @@ def test_pass_length_setting_saved_and_env_default_not_frozen(env, tmp_path):
     assert "pass_seconds" not in json.loads(p["settings_path"].read_text())
 
 
-def test_power_buttons_need_a_pin_a_confirm_and_a_prepared_computer(env, monkeypatch):
+def test_power_buttons_need_a_password_a_confirm_and_a_prepared_computer(env, monkeypatch):
     calls = []
     monkeypatch.setattr("classroom.power.available", lambda: True)
     monkeypatch.setattr("classroom.power.schedule", lambda action, delay=3: calls.append(action))
-    c, _, _ = env()                                                     # no PIN set
-    assert c.get("/api/admin/system").json()["can_power"] is False
-    assert c.post("/api/admin/system/shutdown", json={"confirm": True}).status_code == 403 and calls == []
-    c, _, _ = env("1234"); h = {"X-Admin-Pin": "1234"}
-    assert c.post("/api/admin/system/shutdown", json={"confirm": True}).status_code == 401      # PIN required
-    assert c.post("/api/admin/system/shutdown", json={}, headers=h).status_code == 422          # must confirm
-    assert c.post("/api/admin/system/explode", json={"confirm": True}, headers=h).status_code == 404
-    assert c.get("/api/admin/system", headers=h).json() == {"can_power": True, "why": ""}
-    assert c.post("/api/admin/system/shutdown", json={"confirm": True}, headers=h).status_code == 200
-    assert c.post("/api/admin/system/restart", json={"confirm": True}, headers=h).status_code == 200
+    c, _, _ = env(signed_in=False)
+    assert c.post("/api/admin/system/shutdown", json={"confirm": True}).status_code == 401 and calls == []
+    c, _, _ = env()
+    assert c.post("/api/admin/system/shutdown", json={}).status_code == 422          # must confirm
+    assert c.post("/api/admin/system/explode", json={"confirm": True}).status_code == 404
+    assert c.get("/api/admin/system").json() == {"can_power": True, "why": ""}
+    assert c.post("/api/admin/system/shutdown", json={"confirm": True}).status_code == 200
+    assert c.post("/api/admin/system/restart", json={"confirm": True}).status_code == 200
     assert calls == ["shutdown", "restart"]
     monkeypatch.setattr("classroom.power.available", lambda: False)                                 # e.g. a Mac, or no sudo rule
-    assert c.post("/api/admin/system/shutdown", json={"confirm": True}, headers=h).status_code == 501
-    assert "power-only" in c.get("/api/admin/system", headers=h).json()["why"]
+    assert c.post("/api/admin/system/shutdown", json={"confirm": True}).status_code == 501
+    assert "power-only" in c.get("/api/admin/system").json()["why"]
     assert calls == ["shutdown", "restart"]
 
 
@@ -334,15 +332,14 @@ def test_split_screen_page_is_served(env):
 
 
 # ------------------------------------------------------------------- pass bank
-def bank_client(env, pin=None):
-    c, state, p = env(pin)
-    h = {"X-Admin-Pin": pin} if pin else {}
-    assert c.put("/api/admin/settings", json={"bank_enabled": "on", "bank_size": "3"}, headers=h).status_code == 200
-    return c, state, h
+def bank_client(env):
+    c, state, p = env()
+    assert c.put("/api/admin/settings", json={"bank_enabled": "on", "bank_size": "3"}).status_code == 200
+    return c, state
 
 
-def test_bank_endpoints_need_the_pin(env):
-    c, _, _ = env("1234")
+def test_bank_endpoints_need_the_password(env):
+    c, _, _ = env(signed_in=False)
     for method, url, body in [("get", "/api/admin/bank", None), ("get", "/api/admin/bank.csv", None),
                               ("post", "/api/admin/bank/adjust", {"period": "1", "name": "Ava Johnson", "delta": 1}),
                               ("post", "/api/admin/bank/hold", {"period": "1", "name": "Ava Johnson", "hold": True}),
@@ -354,7 +351,7 @@ def test_bank_endpoints_need_the_pin(env):
 
 
 def test_bank_overview_adjust_hold_refill_ledger_and_csv(env):
-    c, state, h = bank_client(env)
+    c, state = bank_client(env)
     d = c.get("/api/admin/bank").json()
     assert d["enabled"] and d["settings"]["bank_size"] == "3" and [s["remaining"] for s in d["students"]] == [3, 3]
     assert d["students"][0]["id"] == "1234567"                              # admins see IDs
@@ -375,7 +372,7 @@ def test_bank_overview_adjust_hold_refill_ledger_and_csv(env):
 
 
 def test_grading_periods_api(env):
-    c, state, h = bank_client(env)
+    c, state = bank_client(env)
     assert c.post("/api/admin/bank/periods", json={"name": "Q", "start": "2027-02-01", "end": "2027-01-01"}).status_code == 422
     assert c.post("/api/admin/bank/periods", json={"name": "Q", "start": "nope", "end": "2027-01-01"}).status_code == 422
     pid = c.post("/api/admin/bank/periods", json={"name": "Q1", "start": "2000-01-01", "end": "2999-12-31"}).json()["id"]
@@ -393,7 +390,7 @@ def test_grading_periods_api(env):
 
 
 def test_tap_mode_blocked_student_gets_a_clear_answer(env):
-    c, state, h = bank_client(env)
+    c, state = bank_client(env)
     c.post("/api/admin/bank/hold", json={"period": "1", "name": "Ava Johnson", "hold": True})
     r = c.post("/api/queue", json={"period": "1", "student": "Ava Johnson"})
     assert r.status_code == 409 and r.json()["reason"] == "paused" and "see your teacher" in r.json()["message"]
@@ -406,7 +403,7 @@ def test_tap_mode_blocked_student_gets_a_clear_answer(env):
 
 
 def test_scan_messages_for_the_bank(env):
-    c, state, h = bank_client(env)
+    c, state = bank_client(env)
     c.put("/api/admin/settings", json={"identify": "scan"})
     m = c.post("/api/scan", json={"id": "1234567"}).json()
     assert m["result"] == "started" and "2 passes left" in m["message"] and "1234567" not in m["message"]
@@ -420,7 +417,7 @@ def test_scan_messages_for_the_bank(env):
 
 
 def test_late_popup_goes_to_the_kiosk_connection_only(env):
-    c, state, h = bank_client(env)
+    c, state = bank_client(env)
     c.post("/api/queue", json={"period": "1", "student": "Ava Johnson"})
     c.post("/api/sim/docked", json={"docked": False})
     state.out.started_at -= 600                                             # 10 minutes ago: 3:00 over the 7:00 pass
@@ -455,7 +452,7 @@ def test_red_switch_end_to_end(env):
     assert c.post("/api/scan", json={"id": "1234567"}).json()["result"] == "started"
 
 
-def test_red_switch_needs_the_pin(env):
-    c, _, _ = env("1234")
+def test_red_switch_needs_the_password(env):
+    c, _, _ = env(signed_in=False)
     assert c.put("/api/admin/settings", json={"passes_suspended": "on"}).status_code == 401
-    assert c.put("/api/admin/settings", json={"passes_suspended": "on"}, headers={"X-Admin-Pin": "1234"}).status_code == 200
+    assert env()[0].put("/api/admin/settings", json={"passes_suspended": "on"}).status_code == 200
