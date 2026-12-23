@@ -115,7 +115,7 @@ class Auth:
         with self._lock:
             if not self.is_set:
                 raise AuthError(409, "No password has been created yet. Reload this page.")
-            self._check(address, lambda: self._matches(password), "That password is not right.")
+            self._check(address, lambda: self._matches(password), "Password not recognized.")
             return self._open()
 
     def logout(self, token: Optional[str]) -> None:
@@ -123,7 +123,7 @@ class Auth:
 
     def change(self, current: str, new: str, address: str) -> str:
         with self._lock:
-            self._check(address, lambda: self._matches(current), "The current password is not right.")
+            self._check(address, lambda: self._matches(current), "Current password not recognized.")
             self.set_password(new)
             return self._open()
 
@@ -145,6 +145,6 @@ class Auth:
             if step == "elsewhere":
                 raise AuthError(403, "Create the password on the computer that runs the server.")
             if step == "pin":
-                self._check(address, lambda: secrets.compare_digest(pin.encode("utf-8", "surrogatepass"), self.pin.encode()), "That PIN is not right.")
+                self._check(address, lambda: secrets.compare_digest(pin.encode("utf-8", "surrogatepass"), self.pin.encode()), "PIN not recognized.")
             self.set_password(password)
             return self._open()

@@ -93,6 +93,7 @@ def test_wrong_tries_lock_only_that_computer(room):
     bad, good = room.device("10.0.0.6"), room.device("10.0.0.7")
     assert [login(bad, "nope") for _ in range(MAX_WRONG + 1)] == [403] * MAX_WRONG + [429]
     assert login(bad) == 429 and login(good) == 200
+    assert good.post("/api/auth/login", json={"password": "nope"}).json()["detail"] == "Password not recognized."
     room.now += WRONG_WINDOW + 1
     assert login(bad) == 200
 
