@@ -199,3 +199,10 @@ table.t{width:100%;border-collapse:collapse}
 .checks label{display:flex;align-items:flex-start;gap:12px;padding:8px 0;cursor:pointer;font-weight:700;font-size:.9rem}
 .checks input{width:18px;height:18px;margin:1px 0 0;flex:none}.checks small{display:block;margin-top:2px;color:var(--muted);font-weight:600;font-size:.78rem}
 @media (max-width:900px){.bar-main{flex-wrap:wrap}.footer.info{flex-wrap:wrap;padding:8px 16px;gap:6px}.bar-window{flex:1 1 100%}.bar-main{gap:6px 20px}.bar-main .meter{display:none}.bn,.bi{flex-basis:auto;max-width:100%}.bt{white-space:normal}.daymap li b{font-size:.72rem}.daymap li span{display:none}.live .big{font-size:4.5rem}}
+
+/* ---- streaks and badges */
+.badgerow{display:flex;flex-wrap:wrap;gap:6px;--art:38px}
+.mention{list-style:none;margin:0;padding:0 22px}.mention li{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--rule);--art:46px}.mention li:last-child{border-bottom:0}
+.mention b{display:block}.mention small{color:var(--muted);font-weight:600}
+.badgelist{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-top:20px}
+.badgelist>div{display:flex;align-items:center;gap:12px}.badgelist b{display:block;font-size:.9rem}.badgelist small{color:var(--muted);font-weight:600;font-size:.76rem;line-height:1.35;display:block}

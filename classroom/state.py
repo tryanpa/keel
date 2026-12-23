@@ -26,10 +26,12 @@ CHOICES = {
     "hall_pass": ON_OFF,                          # procedure module: the pass, its queue and the pass bank
     "detention": ON_OFF,                          # attendance consequence: keep a detention list
     "theme": ("standard", "memphis"),
+    "acknowledge": ON_OFF,                        # streaks, badges and the class goal
     "footer_time": ON_OFF,                        # views of the bar along the bottom of the admin pages
     "footer_attendance": ON_OFF,
     "footer_day": ON_OFF,
     "footer_passes": ON_OFF,
+    "footer_mention": ON_OFF,
     "footer_seconds": ("0", "5", "10", "20", "60"),   # how long each view stays; 0 = until the teacher clicks
 }
 # Numeric settings: (lowest, highest) whole number
@@ -40,13 +42,15 @@ RANGES = {"bank_size": (1, 99),       # passes each student gets when banks refi
           "pass_block_first": (0, 60),       # passes are closed for this many minutes at the start of class
           "pass_block_last": (0, 60),        # and at the end (both need a bell schedule)
           "on_time_minutes": (0, 30),        # whole minutes after the bell that still count as on time
-          "tardy_absent_percent": (1, 100)}  # after this share of the class, a late arrival is "tardy-absent"
+          "tardy_absent_percent": (1, 100),  # after this share of the class, a late arrival is "tardy-absent"
+          "class_goal": (0, 100)}            # percent on time this week, on the hallway display; 0 = no goal
 DEFAULTS = {"bar_style": "thick", "simulator": "on", "test_controls": "show", "identify": "tap", "scan_strict": "on",
             "call_timeout": "60", "max_trip_minutes": "30",
             "bank_enabled": "off", "passes_suspended": "off", "bank_size": "8", "late_grace": "30", "late_warnings": "1", "late_debit": "1",
             "attendance": "on", "hall_pass": "on", "detention": "off", "theme": "standard",
-            "footer_time": "on", "footer_attendance": "on", "footer_day": "on", "footer_passes": "off", "footer_seconds": "10",
-            "pass_block_first": "10", "pass_block_last": "10", "on_time_minutes": "2", "tardy_absent_percent": "50"}
+            "footer_time": "on", "footer_attendance": "on", "footer_day": "on", "footer_passes": "off", "footer_mention": "on", "footer_seconds": "10",
+            "pass_block_first": "10", "pass_block_last": "10", "on_time_minutes": "2", "tardy_absent_percent": "50",
+            "acknowledge": "on", "class_goal": "90"}
 MAX_UNKNOWN_SCANS = 20     # unrecognised scans per minute before scanning pauses (stops ID guessing)
 
 # A student is identified by (class period, name): names can repeat across periods.
@@ -87,6 +91,10 @@ class PassState:
     last_late: Optional[dict] = None
     window: Callable[[], Optional[dict]] = lambda: None   # why passes are closed right now (see Attendance.pass_window)
     _was_closed: bool = False
+    praise: Callable[[Student], Optional[dict]] = lambda who: None    # streak and new badges after an on-time return (see Acknowledge)
+    last_praise: Optional[dict] = None
+    praise_notice: Optional[dict] = None   # kiosk-only popup when the sensor (not a scan) ended the trip
+    _praise_n: int = 0
 
     def __post_init__(self) -> None:
         self.settings.setdefault("pass_seconds", str(self.duration))
@@ -282,6 +290,10 @@ class PassState:
                              "started_at": trip.started_at, "seconds": secs})
         if self.log and trip.log_id is not None:
             self.log.close_trip(trip.log_id, now, source)
+        self.last_praise = self.praise(trip.student) if source in ("sensor", "scan") and secs <= trip.allowed else None
+        if self.last_praise and source == "sensor":
+            self._praise_n += 1
+            self.praise_notice = dict(self.last_praise, student=trip.student[1], n=self._praise_n, until=now + 20)
         self.out = None
         self.docked = True
         self.called_at = now if (self.scan_mode and self.queue) else None
@@ -348,7 +360,7 @@ class PassState:
         if self.out and self.out.student == who:
             allowed = self.out.allowed
             secs = self._end_trip("scan")
-            return {**res, "result": "returned", "seconds": secs, "over": secs > allowed, "late": self.last_late,
+            return {**res, "result": "returned", "seconds": secs, "over": secs > allowed, "late": self.last_late, "praise": self.last_praise,
                     "remaining": self.bank_row(who)["remaining"] if self.bank_on else None}
         reason = self.blocked_reason(who)
         if reason:                                    # on hold, or out of passes: not even in the line
@@ -390,6 +402,8 @@ class PassState:
             self.notice, changed = None, True
         if self.late_notice and now >= self.late_notice["until"]:
             self.late_notice, changed = None, True
+        if self.praise_notice and now >= self.praise_notice["until"]:
+            self.praise_notice, changed = None, True
         if self.bank_on and self._maybe_refill(now):
             changed = True
         closed = bool(self.window())
@@ -427,7 +441,7 @@ class PassState:
 
     def snapshot(self, kiosk: bool = False) -> dict:
         """Public state for the kiosk and hallway display. Must never contain student IDs.
-        The late-return popup is only included for the kiosk (kiosk=True), never for the hallway display."""
+        The late-return and streak popups are only included for the kiosk (kiosk=True), never for the hallway display."""
         person = lambda s: {"period": s[0], "student": s[1]}
         timeout = int(self.settings["call_timeout"])
         called, closed = None, self.window() if self.pass_on else None
@@ -448,4 +462,6 @@ class PassState:
             "notice": self.notice["text"] if self.notice else None,
             "late_notice": ({k: v for k, v in self.late_notice.items() if k != "until"}
                             if kiosk and self.late_notice else None),
+            "praise_notice": ({k: v for k, v in self.praise_notice.items() if k != "until"}
+                              if kiosk and self.praise_notice else None),
         }

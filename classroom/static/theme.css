@@ -69,3 +69,18 @@ html.embed .topbar{display:none}
 }
 [data-theme=memphis] .section{box-shadow:4px 4px 0 #1a1a1a;margin-bottom:14px}
 [data-theme=memphis] .section .opt{border-width:2px;box-shadow:none}[data-theme=memphis] .opt.on{border-color:var(--green)}
+
+/* ---- badges and the calendar of days (badges.js) */
+.art{display:block;width:var(--art,56px);height:var(--art,56px);flex:none}
+.art path{stroke-width:5;fill:var(--green-bg);stroke:var(--green)}.art text{font-family:var(--head);font-weight:900;fill:var(--green)}
+.art.total path{fill:var(--amber-bg);stroke:var(--amber)}.art.total text{fill:var(--amber)}
+.art.pass path{fill:var(--blue-bg);stroke:var(--blue)}.art.pass text{fill:var(--blue)}
+.art.locked path{fill:none;stroke:var(--muted);stroke-width:3;stroke-dasharray:6 6}.art.locked text{fill:var(--muted)}
+.daygrid{width:100%;max-width:560px}.dg{display:grid;gap:4px}
+.dg i{aspect-ratio:1;border-radius:3px;background:var(--panel2);border:1px solid var(--border)}
+.dg i.on{background:var(--green);border-color:var(--green)}.dg i.later{visibility:hidden}
+.dm{font-size:.72rem;font-weight:700;color:var(--label);white-space:nowrap;width:0;height:1.3em}
+[data-theme=memphis] .art path{stroke:#1a1a1a;fill:#ffd23f}[data-theme=memphis] .art.total path{fill:#ff6b9d}[data-theme=memphis] .art.pass path{fill:#00b4a6}
+[data-theme=memphis] .art text{fill:#1a1a1a}
+[data-theme=memphis] .art.locked path{fill:none;stroke:var(--muted)}[data-theme=memphis] .art.locked text{fill:var(--muted)}
+[data-theme=memphis] .dg i{border-radius:0}

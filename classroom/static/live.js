@@ -22,7 +22,7 @@ function phaseOf(s) {
 }
 
 // ---------------------------------------------- today's numbers, shared by Live and the bar
-const today = {day: null, trips: 0, over: 0, version: 0, key: null, next: 0, retry: 0, busy: false};
+const today = {day: null, trips: 0, over: 0, mention: [], version: 0, key: null, next: 0, retry: 0, busy: false};
 // Never asks for the PIN: this runs on every page, all the time. The page itself asks.
 async function quietGet(path) {
   const r = await rawFetch(path, {}, false);
@@ -30,13 +30,14 @@ async function quietGet(path) {
   return r.json();
 }
 async function refreshToday(s) {
-  const key = JSON.stringify([s.attendance_version, s.class, s.roster, s.out && s.out.started_at, s.settings.attendance, s.settings.hall_pass, s.settings.on_time_minutes, isoDay(new Date())]);
+  const key = JSON.stringify([s.attendance_version, s.class, s.roster, s.out && s.out.started_at, s.settings.attendance, s.settings.hall_pass, s.settings.on_time_minutes, s.settings.acknowledge, isoDay(new Date())]);
   if (today.busy || Date.now() < today.retry || (key === today.key && Date.now() < today.next)) return;
   today.busy = true; today.next = Date.now() + 30000;      // at once when something changed, otherwise every 30 seconds
   try {
-    const [day, stats] = await Promise.all([quietGet("/api/admin/attendance/day"),
-      passOn(s) ? quietGet("/api/admin/stats?" + qs(rangeOf({preset: "today"}))) : null]);
-    today.day = day; today.trips = stats ? stats.overall.trips : 0; today.over = stats ? stats.overall.over : 0;
+    const [day, stats, praise] = await Promise.all([quietGet("/api/admin/attendance/day"),
+      passOn(s) ? quietGet("/api/admin/stats?" + qs(rangeOf({preset: "today"}))) : null,
+      s.settings.acknowledge === "on" && s.class ? quietGet("/api/admin/acknowledgments?" + qs({period: s.class.period})) : null]);
+    today.day = day; today.trips = stats ? stats.overall.trips : 0; today.over = stats ? stats.overall.over : 0; today.mention = praise ? praise.mention : [];
     today.key = key; today.version++;
   } catch (e) { today.retry = Date.now() + 3000; }
   today.busy = false;
@@ -250,6 +251,13 @@ const BAR_VIEWS = {
       return [[barItem(s.out ? "Out now" : "Pass", s.out ? [s.out.student + " ", left] : s.settings.passes_suspended === "on" ? "Suspended" : s.closed ? closedText(s.closed) : "Available"),
         barItem(`Waiting (${s.queue.length})`, s.queue.map(q => q.student).join(", ") || "Nobody"), barItem("Trips", tripsText())],
         l => { if (s.out) { left.textContent = l < 0 ? "+" + mmss(-l) : mmss(l); left.className = "mono " + tone(l, s.duration); } }];
+    }},
+  mention: {label: "Worth a mention", hint: "Students in this class who earned a badge in the last week, until you mark it mentioned",
+    when: s => s.settings.acknowledge === "on" && !!s.class && today.mention.length > 0, key: s => [s.class, today.version],
+    build() {
+      const all = today.mention, shown = all.slice(0, 3);
+      return [[...shown.map(m => h("div", {class: "bn", style: "--art:44px"}, badgeArt(m.badge, true), barItem(m.badge.name, m.name))),
+        all.length > shown.length ? h("div", {class: "help"}, `and ${all.length - shown.length} more`) : null, h("a", {class: "btn sm", href: "#streaks"}, "Open badges")]];
     }},
 };
 const barState = {view: "time", since: 0, key: null, tick: null, shown: null, paused: store.get("bar-paused") === "1", hold: false};
