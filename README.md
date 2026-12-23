@@ -95,7 +95,8 @@ Students who follow the routine are told so, every time. On by default; **Settin
 - **Absences don't end a streak**, because Keel can't tell an excused absence from the others.
 - **Badges:** 5, 10 and 25 days on time in a row; 50 and 100 days on time altogether; back on time 3 and 10 pass days in a row.
   They are listed at the top of `classroom/acknowledge.py`.
-- **At the kiosk** an on-time check-in or return shows the streak and any new badge. **My streaks and badges**, then a scan, shows a
+- **At the kiosk** an on-time check-in or return shows the streak. A new badge gets its own popup with confetti, which
+  the next scan clears, so it never holds up the line. **My streaks and badges**, then a scan, shows a
   student their own card. That scan doesn't check them in or use the pass. A streak that ends is never mentioned.
 - **For the teacher:** the **Streaks & Badges** page lists every student, and **Worth a mention** lists badges from the last 7 days until you
   mark them mentioned. The bottom bar can show that list too.

@@ -44,11 +44,17 @@
  .pcard.warn .ptitle{color:var(--amber)}.pcard.debit .ptitle,.pcard.block .ptitle{color:var(--red-ink)}
  .pbody{margin:16px 0 4px;font-weight:700;font-size:clamp(1.1rem,2.4vw,1.6rem);line-height:1.35;color:var(--text)}
  #scanMsg{flex:none}#scanview:has(#scanMsg.show) .ready{display:none}      /* a long answer needs the room */
- @media (max-height:700px){#scanview{gap:10px}#scanview:has(#scanMsg.show) :is(h1,#scanHint){display:none}.praise{--art:52px}}
+ @media (max-height:700px){#scanview{gap:10px}#scanview:has(#scanMsg.show) :is(h1,#scanHint){display:none}.pcard.won{padding:18px 26px}}
  body.asking .footer{position:relative;z-index:101}      /* keeps the type-an-ID test box usable */
  /* streaks and badges: a line after a check-in or return, and the card a student asks for */
- .praise{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 16px;margin-top:4px;font-size:.92em;--art:72px}
- .praise .won{display:flex;align-items:center;gap:12px;text-align:left}
+ .praise{margin-top:4px;font-size:.92em}
+ /* a new badge gets a popup of its own, with confetti falling in front of it */
+ #confetti{position:fixed;inset:0;z-index:102;width:100%;height:100%;pointer-events:none}
+ .pcard.won{border-color:var(--green)}.pcard.won .ptitle{color:var(--green)}
+ .wins{display:flex;flex-wrap:wrap;justify-content:center;gap:20px 48px;margin:4px 0 18px;--art:clamp(110px,26vh,210px)}
+ .wins>div{display:flex;flex-direction:column;align-items:center;gap:10px}.wins b{font-weight:900;font-size:1.35em;line-height:1.1}.wins span{font-size:.85em;color:var(--ink2)}
+ .pcard.won .also{font-size:.8em;color:var(--ink2)}
+ @media (prefers-reduced-motion:no-preference){.wins .art{animation:pop .5s cubic-bezier(.2,1.6,.4,1) both}@keyframes pop{from{transform:scale(0) rotate(-40deg)}}}
  #mine{flex:none;align-self:center;min-height:52px;padding:0 24px;font-size:.85rem}
  .pcard.mine{border-color:var(--green);width:min(920px,100%);max-height:100%;overflow-y:auto;padding:26px 34px}
  .mycard{display:flex;flex-direction:column;align-items:center;gap:18px;margin-top:14px}
@@ -103,9 +109,9 @@ function showPopup(kind, title, body, extra, ms = POPUP_MS) {
   $("pcard").className = "pcard " + kind;
   $("ptitle").textContent = title; $("pbody").replaceChildren(body, ...(extra ? [extra] : []));
   $("popup").hidden = false;
-  clearTimeout(popupTimer); popupTimer = setTimeout(closePopup, ms);
+  stopConfetti(); clearTimeout(popupTimer); popupTimer = setTimeout(closePopup, ms);
 }
-function closePopup() { setAsking(false); $("popup").hidden = true; clearTimeout(popupTimer); }
+function closePopup() { stopConfetti(); setAsking(false); $("popup").hidden = true; clearTimeout(popupTimer); }
 $("popup").addEventListener("click", closePopup);
 const lateText = sec => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 function lateNotice(n) {
@@ -118,20 +124,48 @@ function lateNotice(n) {
 }
 
 // ---- streaks and badges. Only what went well: nothing is ever said about a streak that ended.
-function praiseLine(p) {
-  if (!p) return null;
-  const box = el("div", "praise", "");
-  if (p.text) box.append(el("div", "", p.text));
-  p.badges.forEach(b => {
-    const won = el("div", "won", ""), words = el("div", "", "New badge: " + b.name);
-    won.append(badgeArt(b, true), words); box.append(won);
-  });
-  return box;
+const praiseLine = p => p && p.text ? el("div", "praise", p.text) : null;
+// A new badge. `also` is what the scan did ("On time. Checked in at 8:19 AM."), because this covers the usual answer.
+function celebrate(student, badges, also) {
+  const box = el("div", "", ""), wins = el("div", "wins", "");
+  badges.forEach(b => { const d = el("div", "", ""); d.append(badgeArt(b, true), el("b", "", b.name), el("span", "", b.text)); wins.append(d); });
+  box.append(wins, el("div", "also", also));
+  showPopup("won", `${student}, you earned ${badges.length > 1 ? "new badges" : "a new badge"}!`, "", box);
+  startConfetti();
+}
+let confetti = null;
+function stopConfetti() { if (confetti) { cancelAnimationFrame(confetti.frame); confetti.canvas.remove(); confetti = null; } }
+function startConfetti() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const canvas = Object.assign(document.createElement("canvas"), {id: "confetti", width: innerWidth, height: innerHeight}), g = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height, r = (a, b) => a + Math.random() * (b - a), css = getComputedStyle(document.documentElement);
+  const colors = document.documentElement.dataset.theme === "memphis" ? ["#e8372a", "#ffd23f", "#00b4a6", "#2b4eff", "#ff6b9d"]
+    : ["--green", "--amber-ink", "--blue", "--over", "--text"].map(k => css.getPropertyValue(k).trim());
+  // Two bursts from the bottom corners, up and across. Speeds are in screen heights a second, so it fits any screen.
+  const bits = Array.from({length: 140}, (_, i) => ({x: i % 2 ? 0 : W, y: H * .9, vx: (i % 2 ? 1 : -1) * r(.1, .9) * W * .8, vy: -r(.9, 1.9) * H,
+    w: r(8, 16), h: r(5, 10), turn: r(0, 6), spin: r(-9, 9), color: colors[i % colors.length]}));
+  document.body.append(canvas);
+  const mine = confetti = {canvas, frame: 0};
+  let last = null, start = null;
+  const draw = now => {
+    if (confetti !== mine) return;
+    if (start === null) start = last = now;
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    g.clearRect(0, 0, W, H);
+    for (const b of bits) {
+      b.vy += 1.5 * H * dt; b.vx *= 1 - 1.2 * dt; b.vy = Math.min(b.vy, .45 * H);      // paper: slows down, then drifts
+      b.x += b.vx * dt; b.y += b.vy * dt; b.turn += b.spin * dt;
+      g.save(); g.translate(b.x, b.y); g.rotate(b.turn); g.scale(1, Math.cos(b.turn * 1.7)); g.fillStyle = b.color; g.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); g.restore();
+    }
+    if (now - start < 5000 && bits.some(b => b.y < H + 20)) mine.frame = requestAnimationFrame(draw); else stopConfetti();
+  };
+  mine.frame = requestAnimationFrame(draw);
 }
 function praiseNotice(p) {       // tap mode: the pass came back on time
   if (!p || p.n === praiseSeen) return;
   praiseSeen = p.n;
-  showPopup("ok", `Welcome back, ${p.student}`, "", praiseLine(p));
+  if (p.badges.length) celebrate(p.student, p.badges, `Welcome back. ${p.text}`);
+  else showPopup("ok", `Welcome back, ${p.student}`, "", praiseLine(p));
 }
 // A student asks for their own card: press the button, then scan. That scan checks nobody in and doesn't touch the pass.
 const MINE_MS = 15000;
@@ -178,9 +212,11 @@ function showScan(res, status) {
   const cls = verdict ? (res.status === "on-time" ? "ok" : "warn") : res.result === "returned" && res.over ? "warn" : ok ? "ok"
     : ["queued", "waiting", "already_in", "closed"].includes(res.result) ? "info" : "bad";
   const text = res.message || "Something went wrong. Please see your teacher.", praise = praiseLine(res.praise);
+  const won = res.praise && res.praise.badges.length ? res.praise.badges : null;
   if (!$("popup").hidden) closePopup();      // e.g. the last student's card is still up
+  if (won) celebrate(res.student, won, (verdict ? verdict + ". " : "") + text.replace(res.student + ", ", "").replace(/^./, c => c.toUpperCase()));
   if (!scanMode()) {             // tap mode: the tiles stay, the answer pops up
-    showPopup(cls === "bad" ? "block" : cls, verdict || res.student || "Student ID", verdict || !res.student ? text : text.replace(res.student + ": ", ""), praise);
+    if (!won) showPopup(cls === "bad" ? "block" : cls, verdict || res.student || "Student ID", verdict || !res.student ? text : text.replace(res.student + ": ", ""), praise);
     return;
   }
   const m = $("scanMsg");
