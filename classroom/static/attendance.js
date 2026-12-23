@@ -63,7 +63,7 @@ views.attendance = async alive => {
     try { await download("/api/admin/attendance.csv?" + qs({start: d.date, end: d.date, period: pSel.value}), `attendance-${d.date}.csv`); } catch (e) { alert(errText(e)); }
   });
   const list = card("Students", msg, exp); list.append(body);
-  view.append(h("h2", null, "Attendance"), h("div", {class: "lead"}, "A memory aid for taking the official roll, not a replacement for it. ", sub),
+  view.append(pageHead("Attendance", `The ATTENDANCE record is intended as a memory aid and is not a replacement for the official classroom roll. If your school supports attendance sync with ${APP_NAME}, that will be set up at deployment.`, sub),
     h("div", {class: "filters"}, older, dateIn, newer, pSel, sSel, qIn), tiles, list);
   current.onIds = () => { if (d) draw(); };
   current.onState = s => { const k = JSON.stringify([s.attendance_version, s.class, s.roster]); if (key !== null && k !== key && !fAtt.date) load(); key = k; };
@@ -107,7 +107,7 @@ views.trends = async alive => {
   }
   const exp = btn("Export CSV", async () => { try { await download("/api/admin/attendance.csv?" + qs({...rangeOf(fTr), period: fTr.period}), "attendance.csv"); } catch (e) { alert(errText(e)); } });
   const c1 = card("On time, by day"), c2 = card("Per student", exp); c1.append(chart); c2.append(body);
-  view.append(h("h2", null, "Attendance Trends"), h("div", {class: "lead"}, "Look for a class pattern first: reteach the routine before you talk to one student. Classes where nobody checked in are left out."),
+  view.append(pageHead("Attendance Trends", "All data for this view is locally gathered. It will not reflect excused absences or any other office code. The school's official roll is the authoritative record for attendance. If you do not need attendance tracking, it can be turned off under PROCEDURES under SETTINGS."),
     await filterBar(fTr, load), tiles, c1, c2);
   current.redraws.push(drawChart);
   await load();
@@ -137,14 +137,14 @@ views.detention = async alive => {
   add.append(h("div", {class: "body row"}, pSel, nSel, why, btn("Add", () => act(async () => {
     await api("/api/admin/detentions", {method: "POST", body: {period: pSel.value, name: nSel.value, reason: why.value}}); why.value = ""; }), "primary")));
   owed.append(owedBody); served.append(servedBody);
-  view.append(h("h2", null, "Detention"), h("div", {class: "lead"}, "Only you see this list. Nothing about it appears on the kiosk or hallway display."), add, owed, served);
+  view.append(pageHead("Detention", "Only the instructor can see this list. Detention status does not appear on the kiosk or hallway display."), add, owed, served);
   await load();
 };
 
 // ----------------------------------------------------------- Bell schedules
 views.schedules = async alive => {
   const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-  const view = $("view"), list = h("div"), msg = h("div", {class: "help grow"}), todayText = h("span");
+  const view = $("view"), list = h("div"), msg = h("div", {class: "help grow"}), todayText = h("span", {class: "help"});
   let items, dirty = false;
   // Edit a copy where classes are a list, so a half-typed period can't collide with another.
   const take = r => {
@@ -195,7 +195,7 @@ views.schedules = async alive => {
       return c;
     }));
   }
-  view.append(h("h2", null, "Bell Schedules"), h("div", {class: "lead"}, "When each class meets. Check-in opens during passing time, and passes close around the bells. ", todayText),
+  view.append(pageHead("Bell Schedules", `${APP_NAME} will not function well without a complete list of bell schedules. It is worthwhile to have them set up ahead of time. If your install comes with the necessary bell schedules, manual adjustment may not be necessary. The current bell schedules will be indicated on the Live view or in the information carousel at the bottom.`, todayText),
     list, h("div", {class: "savebar"}, btn("Add a schedule", () => change(() => items.push({name: "", days_of_week: [], override_dates: [], passing_minutes: 5, classes: [{period: "1", name: "", start: "08:00", end: "08:50"}]}))), msg, undo, save));
   const r = await api("/api/admin/schedules");
   if (alive()) take(r);
