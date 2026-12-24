@@ -22,7 +22,7 @@ function phaseOf(s) {
 }
 
 // ---------------------------------------------- today's numbers, shared by Live and the bar
-const today = {day: null, trips: 0, over: 0, mention: [], version: 0, key: null, next: 0, retry: 0, busy: false};
+const today = {day: null, trips: 0, over: 0, mention: [], loans: [], version: 0, key: null, next: 0, retry: 0, busy: false};
 // Runs on every page, all the time, so it doesn't wait for a sign-in: rawFetch shows the form and the next refresh catches up.
 async function quietGet(path) {
   const r = await rawFetch(path, {}, false);
@@ -30,14 +30,15 @@ async function quietGet(path) {
   return r.json();
 }
 async function refreshToday(s) {
-  const key = JSON.stringify([s.attendance_version, s.class, s.roster_version, s.out && s.out.started_at, s.settings.attendance, s.settings.hall_pass, s.settings.on_time_minutes, s.settings.acknowledge, isoDay(new Date())]);
+  const key = JSON.stringify([s.attendance_version, s.class, s.roster_version, s.out && s.out.started_at, s.settings.attendance, s.settings.hall_pass, s.settings.on_time_minutes, s.settings.acknowledge, s.checkout, isoDay(new Date())]);
   if (today.busy || Date.now() < today.retry || (key === today.key && Date.now() < today.next)) return;
   today.busy = true; today.next = Date.now() + 30000;      // at once when something changed, otherwise every 30 seconds
   try {
-    const [day, stats, praise] = await Promise.all([quietGet("/api/admin/attendance/day"),
+    const [day, stats, praise, loans] = await Promise.all([quietGet("/api/admin/attendance/day"),
       passOn(s) ? quietGet("/api/admin/stats?" + qs(rangeOf({preset: "today"}))) : null,
-      s.settings.acknowledge === "on" && s.class ? quietGet("/api/admin/acknowledgments?" + qs({period: s.class.period})) : null]);
-    today.day = day; today.trips = stats ? stats.overall.trips : 0; today.over = stats ? stats.overall.over : 0; today.mention = praise ? praise.mention : [];
+      s.settings.acknowledge === "on" && s.class ? quietGet("/api/admin/acknowledgments?" + qs({period: s.class.period})) : null,
+      s.checkout ? quietGet("/api/admin/checkouts/out") : null]);
+    today.day = day; today.trips = stats ? stats.overall.trips : 0; today.over = stats ? stats.overall.over : 0; today.mention = praise ? praise.mention : []; today.loans = loans ? loans.rows : [];
     today.key = key; today.version++;
   } catch (e) { today.retry = Date.now() + 3000; }
   today.busy = false;
@@ -51,6 +52,8 @@ function rollOf(s) {
 }
 // The class meeting now. s.class is only sent while attendance is on, so fall back to today's bell schedule.
 const classNow = s => s.class || (today.day && today.day.classes.find(c => serverNow() >= c.start && serverNow() < c.end)) || null;
+// Items that should be back by the end of the class meeting now, late ones included. Things lent for days are left out until they are due.
+const dueNow = s => { const end = s.class ? s.class.end : serverNow(); return today.loans.filter(r => r.due_at <= end + 60); };
 const tripsText = () => `${plural(today.trips, "trip")} today, ${today.over || "none"} over time`;
 const minutesLeft = c => Math.max(0, Math.ceil((c.end - serverNow()) / 60));
 function nextClassText() {
@@ -85,7 +88,7 @@ views.live = async alive => {
   const parts = h("div", {class: "parts", role: "group", "aria-label": "Parts of the class"});
 
   // The main area. Everything stays in the page and is shown or hidden, so a half-filled form survives a change.
-  const roll = h("div", {class: "card roll"}), pass = h("div", {class: "card hero"}), after = h("div", {class: "card roll"});
+  const roll = h("div", {class: "card roll"}), pass = h("div", {class: "card hero"}), after = h("div", {class: "card roll"}), loans = h("div", {class: "card", hidden: true});
   const queueBody = h("div"), clearBtn = btn("Clear queue", () => {
     const n = latest ? latest.queue.length : 0;
     if (n && confirm(`Remove all ${plural(n, "student")} from the queue?`)) act("/api/admin/queue/clear", {method: "POST"});
@@ -117,7 +120,7 @@ views.live = async alive => {
   const strip = h("div", {class: "card strip"}, h("div", {class: "body row"}, status, addBtn), form);
 
   $("view").replaceChildren(h("div", {class: "live"}, h("div", {class: "row"}, title, when, h("div", {class: "grow"}), stop), stopped, parts,
-    roll, h("div", {class: "duo"}, pass, queueCard), after, strip));
+    roll, h("div", {class: "duo"}, pass, queueCard), loans, after, strip));
   const duo = pass.parentNode;
 
   const countdown = () => { const e = h("div", {class: "big"}); clocks.push(left => { e.textContent = left < 0 ? "+" + mmss(-left) : mmss(left); e.className = "big " + tone(left, latest.duration); }); return e; };
@@ -150,6 +153,16 @@ views.live = async alive => {
     if (!r) return setKids(after, empty("Loading attendance…"));
     setKids(after, h("div", {class: "body"}, h("div", {class: "row"}, h("div", {class: "who grow"}, `${r.here} here of ${r.total}`), openAttendance()),
       h("div", {class: "groups"}, group("Not here yet", r.waiting, "wait"), group("Missing", r.missing, "over"), group("Late", r.late, "tardy"))));
+  }
+  function drawLoans(s) {
+    const rows = dueNow(s);
+    loans.hidden = !rows.length;
+    if (!rows.length) return;
+    setKids(loans, h("div", {class: "body"}, h("div", {class: "row"}, h("div", {class: "who grow"}, `${plural(rows.length, "item")} still out`), h("a", {class: "btn", href: "#resources"}, "Open resources"),
+      btn("Mark all returned", async () => {
+        if (!confirm(`Mark ${plural(rows.length, "item")} as returned? Use this only if you have them.`)) return;
+        await act("/api/admin/checkouts/return", {method: "POST", body: {ids: rows.map(r => r.id)}});
+      })), h("div", {class: "names", style: "margin-top:14px"}, rows.map(r => badge(`${r.item}: ${r.name}${r.late ? ", late" : ""}`, r.late ? "over" : "wait")))));
   }
   function drawPass(s, shown) {
     const block = (label, who, ...rest) => setKids(pass, h("div", {class: "body"}, h("div", {class: "label"}, label), h("div", {class: "who"}, who), ...rest));
@@ -200,6 +213,7 @@ views.live = async alive => {
       pass.classList.toggle("short", shown === "end");      // leaves room for attendance below
       after.hidden = shown !== "end"; strip.hidden = !on;
       drawParts(s, now, shown); drawQueue(s);
+      if (s.checkout && (shown === "end" || parts.hidden)) drawLoans(s); else loans.hidden = true;
       if (!roll.hidden) drawRoll(s);
       if (!after.hidden) drawAfter(s);
       if (!duo.hidden) drawPass(s, shown);
@@ -251,6 +265,12 @@ const BAR_VIEWS = {
       return [[barItem(s.out ? "Out now" : "Pass", s.out ? [s.out.student + " ", left] : s.settings.passes_suspended === "on" ? "Suspended" : s.closed ? closedText(s.closed) : "Available"),
         barItem(`Waiting (${s.queue.length})`, s.queue.map(q => q.student).join(", ") || "Nobody"), barItem("Trips", tripsText())],
         l => { if (s.out) { left.textContent = l < 0 ? "+" + mmss(-l) : mmss(l); left.className = "mono " + tone(l, s.duration); } }];
+    }},
+  checkout: {label: "Resources out", hint: "What is checked out and who has it. Skipped while nothing is out", when: s => !!s.checkout && today.loans.length > 0, key: () => [today.version],
+    build() {
+      const late = today.loans.filter(r => r.late);
+      return [[barNames(today.loans.length, "Checked out", today.loans.map(r => `${r.item}: ${r.name}`), "amber"), late.length ? barNames(late.length, "Late", late.map(r => `${r.item}: ${r.name}`), "red") : null,
+        h("a", {class: "btn sm", href: "#resources"}, "Open resources")].filter(Boolean)];
     }},
   mention: {label: "Worth a mention", hint: "Students in this class who earned a badge in the last week, until you mark it mentioned",
     when: s => s.settings.acknowledge === "on" && !!s.class && today.mention.length > 0, key: s => [s.class, today.version],

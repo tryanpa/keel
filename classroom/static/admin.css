@@ -223,3 +223,10 @@ table.t{width:100%;border-collapse:collapse}
 .pwform{display:flex;flex-direction:column;gap:14px;max-width:460px}
 .showpw{display:flex;align-items:center;gap:8px;font-size:.85rem;font-weight:600;color:var(--ink2);cursor:pointer}
 .paircode{margin-bottom:14px}.paircode b{font-family:var(--mono);font-size:2.6rem;letter-spacing:.12em;color:var(--green)}
+
+/* ---- resource checkout */
+.t td small{display:block;color:var(--muted);font-weight:600;margin-top:2px}
+.resform{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;margin-top:18px}.resform input[type=number]{width:110px}
+textarea{width:100%;min-height:130px;resize:vertical;font:600 .9rem/1.5 var(--mono);color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+textarea:focus{outline:2px solid var(--green);outline-offset:1px}
+.live .names .badge.wait{background:var(--amber-bg);color:var(--amber-ink)}.live .groups .badge.wait{background:var(--red-bg);color:var(--red-ink)}

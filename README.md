@@ -10,8 +10,9 @@ It merges two earlier projects: **Desoto** (the hall pass tracker, which is the 
 |---|---|
 | **Attendance** | The first scan in a class checks the student in as on time, tardy or tardy-absent, using your bell schedule |
 | **Hall pass** | A line for one pass, a countdown on a hallway display, an optional physical pass with a sensor, and an optional pass bank |
+| **Resource checkout** | Students borrow and return classroom items such as calculators and textbooks by scanning them. Off until you turn it on |
 
-Either one can be turned off in **Settings → Procedures**. That hides it and keeps its records.
+Each one can be turned on or off in **Settings → Procedures** (attendance or the hall pass has to stay on). Turning one off hides it and keeps its records.
 
 ## Run
 
@@ -56,7 +57,7 @@ network. Don't reuse one from your other accounts.
 Attendance follows the same rules. Rosters carry a student ID, but IDs are **never** sent to the kiosk or the hallway display; only
 the password-protected admin endpoints return them. In the admin pages IDs are masked
 (`••••567`) until you tick **Show student IDs**. Real student data lives in `data/` (git-ignored):
-`roster.json`, `schedules.json`, `settings.json`, `password.json`, `kiosks.json` and `records.db` (check-ins, pass trips, pass bank and detentions). Don't commit that folder.
+`roster.json`, `schedules.json`, `settings.json`, `password.json`, `kiosks.json` and `records.db` (check-ins, pass trips, pass bank, detentions and checkouts). Don't commit that folder.
 
 ### Student names and paired kiosks
 
@@ -142,6 +143,32 @@ Students who follow the routine are told so, every time. On by default; **Settin
 
 Streaks and badges are worked out from the check-ins and the pass log, so past records count and correcting a record corrects the streak.
 
+## Resource checkout
+
+A simple way to lend things from the classroom. Turn it on in **Settings → Procedures**, then add what you lend on the **Resources** page.
+
+| Kind | Good for | IDs |
+|---|---|---|
+| **Number them for me** | Calculators, headphones | Keel numbers them (`CALC-01`, `CALC-02`) and prints the labels |
+| **Use barcodes they have** | Textbooks, anything with an asset tag | Scan each item once to add it |
+| **Only count them** | Rulers, markers | None. One barcode for all of them stays at the kiosk |
+
+- **To borrow:** scan the item, then the student ID. The item comes first because an ID scan by itself already means check-in or hall pass.
+- **To return:** scan the item. No ID is needed. For something that is only counted, scan its barcode and then the ID, both ways.
+- **Checking in:** a student who borrows something in class before checking in is checked in by the same ID scan.
+- **If no ID follows**, the kiosk forgets the item after 15 seconds and nothing is checked out. An item scanned again within 10 seconds of being borrowed
+  is taken as the same scan read twice, not as a return.
+- **Due back:** the end of class, the end of the day, or a number of days later. Nothing is locked or charged for a late item; it is marked late.
+- **Limit:** two items per student, which you can change. Borrowing works while passes are closed or suspended.
+- **Scan or tap:** an option in **Settings → Resource Checkout** for a kiosk with a **touch screen**, off by default. After check-in, an ID scan asks what
+  the student needs: the hall pass, something to borrow, or an item to return. A student who is out on the pass still just scans to come back.
+- **Paste a list** adds many at once: name, how many, and when due (`class`, `day` or a number of days), copied from a spreadsheet or typed with commas.
+- **Labels** print on Letter sheets of 30 (2 5/8 by 1 inch, such as Avery 5160). Print at 100%. You can start partway down a used sheet.
+- **For the teacher:** Resources shows what is here, who has the rest and who had each item last; Live lists what is still out as class wraps up; the
+  **Checkout Log** keeps everything and exports to CSV. A lost item is set aside until it is marked found or scanned again.
+
+An item's barcode can't be the same as a student ID. If a new roster brings in a matching ID, that code means the student.
+
 ## Moving from CATSv3 or Desoto
 
 **CATSv3:** stop the server, then run this. It brings over the roster, bell schedules, past scans and detentions, and only reads the old folder.
@@ -160,7 +187,7 @@ old service off with `sudo systemctl disable --now desoto`, and take the `desoto
 
 ## Admin
 
-The menu has four groups: **Current** (Live), **Records** (Attendance, Streaks & Badges, Detention, Pass Log), **Analytics** (Attendance Data,
+The menu has four groups: **Current** (Live, Resources), **Records** (Attendance, Streaks & Badges, Detention, Pass Log, Checkout Log), **Analytics** (Attendance Data,
 Pass Data) and **Setup** (Roster, Bell Schedules, Pass Bank, Settings).
 
 - **Live** follows the class. While you take roll it shows who isn't here yet; once passes open it shows who is out and who is waiting;
@@ -169,7 +196,7 @@ Pass Data) and **Setup** (Roster, Bell Schedules, Pass Bank, Settings).
   The page also has the red **Suspend all passes** switch (see below), **Clear queue**, **Mark returned** if the sensor missed a return,
   and **Add a student** for a forgotten card.
 - **Bottom bar**, on every admin page: takes turns showing the views you choose in **Settings → Bottom Bar**: the date and time left,
-  attendance, today's classes, the hall pass, and badges worth a mention. It waits while the mouse is over it. Attendance is skipped at the start and end of class, when Live already shows it.
+  attendance, today's classes, the hall pass, resources out, and badges worth a mention. It waits while the mouse is over it. Attendance is skipped at the start and end of class, when Live already shows it.
 - **Roster**: import from CSV, add or remove a student. The roster is stored as JSON.
 - **Pass Bank**: pass limits, late penalties, holds and grading periods (off until you turn it on).
 - **Pass Log**: every trip with student, period, ID, out time, in time, date, length and result
@@ -177,8 +204,8 @@ Pass Data) and **Setup** (Roster, Bell Schedules, Pass Bank, Settings).
 - **Pass Data**: totals, average / longest trip, over-time counts, trips per day, average length by day,
   time-of-day and per-period charts, and a sortable per-student table with a 12-week trend.
   Every chart has a **Table** view. Export per-student numbers to CSV.
-- **Settings**: one line per section, showing its current choice; click to open it. **Procedures** (attendance and hall pass, on or off),
-  **Attendance Rules**, **Streaks and Badges**, **Student Interaction** (scan ID cards or tap names, and paired kiosks), **Pass Buffer** (when passes are closed), **Pass Length**, **Bottom Bar**, **Theme**,
+- **Settings**: one line per section, showing its current choice; click to open it. **Procedures** (attendance, hall pass and resource checkout, on or off),
+  **Attendance Rules**, **Streaks and Badges**, **Resource Checkout**, **Student Interaction** (scan ID cards or tap names, and paired kiosks), **Pass Buffer** (when passes are closed), **Pass Length**, **Bottom Bar**, **Theme**,
   **Countdown Style**, **Sensor and Testing** (sensor or simulator, test controls, sensor test) and **This Computer** (shut down / restart). Applied live.
   Simulator on = the kiosk shows Take pass / Return pass buttons and the real sensor is ignored; off = the
   sensor controls the pass and the buttons disappear. Switching back to Sensor catches up with where the pass

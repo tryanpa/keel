@@ -45,10 +45,10 @@ def set_up(folder: Path, now: datetime, minutes: int) -> dict:
     roster = {p: classes[i % len(classes)] for i, p in enumerate(day["periods"])}
     buffer = str(max(1, minutes // 5))
     settings = {"identify": "scan", "test_controls": "show", "pass_seconds": str(PASS_SECONDS), "on_time_minutes": "0",
-                "pass_block_first": buffer, "pass_block_last": buffer}
+                "pass_block_first": buffer, "pass_block_last": buffer, "checkout": "on"}
     try:      # look like the real one: same theme, bottom bar and class goal
         real = json.loads((ROOT / "data" / "settings.json").read_text(encoding="utf-8"))
-        settings.update({k: v for k, v in real.items() if k in ("theme", "acknowledge", "class_goal") or k.startswith("footer_")})
+        settings.update({k: v for k, v in real.items() if k in ("theme", "acknowledge", "class_goal", "checkout_tap") or k.startswith("footer_")})
     except (OSError, ValueError):
         pass
     for name, content in (("roster", roster), ("schedules", [day]), ("settings", settings)):
@@ -90,6 +90,14 @@ def past_weeks(folder: Path, roster: dict, now: datetime, rng: random.Random, we
     log.db.close()
 
 
+def add_resources(checkout) -> None:
+    """One resource of each kind, so there is something to borrow and labels to print."""
+    checkout.add("Calculator", "numbered", 12)
+    checkout.add("Headphones", "numbered", 6, due="day")
+    checkout.add("Textbook", "own", due="14", codes=[f"TX{n}" for n in range(40210, 40216)])
+    checkout.add("Ruler", "counted", 20)
+
+
 def plan(ids: list, cls: dict, buffer: int, rng: random.Random) -> list:
     """What the students of one class will do, as (time, ID): most arrive around the bell, a few are late, two never come.
     Three ask for the pass, the last one just before passes close, so somebody is still out as class wraps up."""
@@ -104,6 +112,7 @@ def plan(ids: list, cls: dict, buffer: int, rng: random.Random) -> list:
 def students(base: str, roster: dict, stop: threading.Event) -> None:
     """Made-up students, using the same scan the kiosk sends."""
     rng, period, todo, back, heard = random.Random(), None, [], {}, {}
+    borrows = []           # (time, item, ID, whether to scan the item back in)
 
     def call(path, body=None):
         req = urllib.request.Request(base + path, json.dumps(body).encode() if body else None, {"Content-Type": "application/json"})
@@ -119,6 +128,15 @@ def students(base: str, roster: dict, stop: threading.Event) -> None:
                 todo = plan([x["id"] for x in roster.get(period, [])], cls, int(s["settings"]["pass_block_first"]), rng)
                 if now > cls["start"] + 60:      # started partway through: skip what is already past
                     todo = [t for t in todo if t[0] > now]
+                # Three borrow a calculator. The last one forgets to bring it back.
+                here, first = [i for _, i in todo[:3]], cls["start"] + 125
+                borrows = [(first + 20 * n, f"CALC-{n + 1:02d}", i, "out") for n, i in enumerate(here)]
+                borrows += [(first + 120 + 20 * n, f"CALC-{n + 1:02d}", i, "in") for n, i in enumerate(here[:-1])]
+                borrows = sorted(b for b in borrows if b[0] > now)
+            while borrows and borrows[0][0] <= now:
+                _, item, sid, way = borrows.pop(0)
+                if s["settings"]["checkout"] == "on":
+                    call("/api/scan", {"id": item} if way == "in" else {"id": sid, "item": item})
             while todo and todo[0][0] <= now:
                 call("/api/scan", {"id": todo.pop(0)[1]})
             find = lambda who: next((x["id"] for x in roster.get(who["period"], []) if x["name"] == who["student"]), None)
@@ -159,10 +177,13 @@ def main() -> None:
     Auth(folder / "password.json").set_password(PASSWORD)
     from classroom.app import app
 
+    add_resources(app.state.checkout)
+
     base, buffer = f"http://localhost:{args.port}", max(1, args.minutes // 5)
     print(f"\n  Practice day: {len(roster)} classes of {args.minutes} minutes. The first starts in 1 to 2 minutes."
           f"\n  Passes open {plural(buffer)} in and close {plural(buffer)} before the end.\n"
-          f"\n  To see a student's streaks: press My streaks and badges on the kiosk, then type an ID from the Roster page.\n"
+          f"\n  To see a student's streaks: press My streaks and badges on the kiosk, then type an ID from the Roster page."
+          f"\n  To borrow something: type CALC-05 at the kiosk, then an ID. Type CALC-05 again to return it.\n"
           f"\n  Teacher pages: {base}/admin.html   (password: {PASSWORD})\n  Kiosk:         {base}/\n  Press Ctrl+C to stop.\n", flush=True)
     stop = threading.Event()
     if not args.no_students:

@@ -21,6 +21,8 @@ from .attendance_api import attendance_routes, check_in_message
 from .auth import Auth
 from .auth_api import auth_routes, password_route
 from .bank import Bank
+from .checkout import Checkout
+from .checkout_api import checkout_message, checkout_routes
 from . import roster as rosterlib
 from . import stats
 from .db import TripLog, open_records
@@ -34,7 +36,7 @@ from .state import DEFAULT_DURATION, PassState
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = Path(__file__).parent / "static"
-PAGES = ("admin", "combo", "display", "kiosk")
+PAGES = ("admin", "combo", "display", "kiosk", "labels")
 MAX_CSV_BYTES = 2_000_000
 
 
@@ -90,7 +92,7 @@ def scan_message(r: dict, window: Optional[dict] = None) -> str:
         return "ID not recognized. Please see your teacher."
     if code == "rate_limited":
         return "Too many unrecognized scans. Please wait a minute or see your teacher."
-    return check_in_message(r, clock_text) or "Scanning is not turned on."
+    return check_in_message(r, clock_text) or checkout_message(r) or "Scanning is not turned on."
 
 
 def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] = None,
@@ -120,11 +122,12 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
     if log is not None:
         state.log = log
         state.bank = Bank(log)
-    attendance = ack = None
+    attendance = ack = checkout = None
     if log is not None:
         attendance = Attendance(log, schedules or Schedules(), lambda: state.settings, state.roster_full, lambda: state.clock())
         state.window = attendance.pass_window
         ack = Acknowledge(log, attendance)
+        checkout = Checkout(log, state, attendance)
         state.praise = lambda who: ack.returned(who[0], who[1], state.ids.get(who, ""))
     default_seconds = state.duration   # from CLASSROOM_SECONDS; a length chosen in Settings overrides it
     saved = json.loads(settings_path.read_text()) if settings_path and settings_path.exists() else {}
@@ -140,7 +143,9 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
     app = FastAPI(title=branding.APP_NAME)
     app.state.pass_state = state
     app.state.attendance = attendance
+    app.state.checkout = checkout
     clients: dict = {}   # websocket -> "kiosk" or ""
+    touch: dict = {}     # kiosk websocket -> does it have a touch screen?
 
     def may_see_names(conn) -> bool:
         """Is this request or websocket from a paired kiosk, or the server's own screen?"""
@@ -153,6 +158,7 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
         s["class"] = {"period": cls.period, "name": cls.label, "start": cls.start.timestamp(), "end": cls.end.timestamp()} if cls else None
         s["attendance_version"] = attendance.version if attendance else 0
         s["class_goal"] = ack.class_goal() if ack else None
+        s["checkout"] = {"version": checkout.version, "ready": checkout.any()} if checkout and checkout.on else None
         return s
 
     def screen(ws: WebSocket, role: str) -> dict:
@@ -164,7 +170,7 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
             try:
                 await ws.send_json(screen(ws, role))
             except Exception:
-                clients.pop(ws, None)
+                clients.pop(ws, None); touch.pop(ws, None)
 
     monitor = SensorMonitor()
     app.state.monitor = monitor
@@ -256,17 +262,19 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
 
     class Scan(BaseModel):
         id: str
+        item: Optional[str] = None       # the barcode of the item scanned or tapped just before
+        action: Optional[str] = None     # what the student tapped: pass, borrow or return
 
     @app.post("/api/scan")
     async def scan(body: Scan):
-        if len(body.id) > 200:
+        if len(body.id) > 200 or len(body.item or "") > 200:
             raise HTTPException(422, "Too long")
-        r = handle_scan(state, attendance, body.id)
+        r = handle_scan(state, attendance, body.id, checkout, body.item, body.action)
         if r["result"] == "scan_off":
             raise HTTPException(403, "ID scanning is turned off in Settings")
-        if r["result"] == "checked_in":
+        if r["result"] == "checked_in" or r.get("check_in"):
             who = (r["period"], r["student"])
-            r["praise"] = ack.checked_in(*who, state.ids.get(who, ""), r["status"])
+            r["praise"] = ack.checked_in(*who, state.ids.get(who, ""), r["check_in"]["status"] if r.get("check_in") else r["status"])
         await broadcast()
         status = 429 if r["result"] == "rate_limited" else 200
         return JSONResponse({**r, "message": scan_message(r, state.window())}, status_code=status)
@@ -275,12 +283,14 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
     async def ws(socket: WebSocket):
         await socket.accept()
         clients[socket] = "kiosk" if socket.query_params.get("role") == "kiosk" else ""
+        if clients[socket]:
+            touch[socket] = socket.query_params.get("touch") == "1"
         await socket.send_json(screen(socket, clients[socket]))
         try:
             while True:
                 await socket.receive_text()
         except WebSocketDisconnect:
-            clients.pop(socket, None)
+            clients.pop(socket, None); touch.pop(socket, None)
 
     # ----------------------------------------------------------------- admin
     admin = APIRouter(prefix="/api/admin", dependencies=[Depends(auth_routes(app, auth))])
@@ -316,6 +326,11 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
         attendance: Optional[str] = None
         hall_pass: Optional[str] = None
         detention: Optional[str] = None
+        checkout: Optional[str] = None
+        checkout_tap: Optional[str] = None
+        checkout_limit: Optional[str] = None
+        checkout_seconds: Optional[str] = None
+        footer_checkout: Optional[str] = None
         theme: Optional[str] = None
         footer_time: Optional[str] = None
         footer_attendance: Optional[str] = None
@@ -648,6 +663,7 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
     if attendance is not None:
         attendance_routes(admin, attendance, known, broadcast)
         acknowledge_routes(app, admin, ack, state, known)
+        checkout_routes(admin, checkout, parse_range, lambda: {"open": len(touch), "touch": sum(touch.values())}, broadcast)
     kiosk_routes(app, admin, kiosks,
                  lambda: {kiosks.find(kiosk_token(ws)) for ws, role in list(clients.items()) if role == "kiosk"} - {None}, broadcast)
     app.include_router(admin)

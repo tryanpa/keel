@@ -25,6 +25,8 @@ CHOICES = {
     "attendance": ON_OFF,                         # procedure module: students check in at the door
     "hall_pass": ON_OFF,                          # procedure module: the pass, its queue and the pass bank
     "detention": ON_OFF,                          # attendance consequence: keep a detention list
+    "checkout": ON_OFF,                           # procedure module: students borrow resources
+    "checkout_tap": ON_OFF,                       # the kiosk also asks "hall pass or borrow?" after an ID scan (needs a touch screen)
     "theme": ("standard", "memphis"),
     "acknowledge": ON_OFF,                        # streaks, badges and the class goal
     "footer_time": ON_OFF,                        # views of the bar along the bottom of the admin pages
@@ -32,6 +34,7 @@ CHOICES = {
     "footer_day": ON_OFF,
     "footer_passes": ON_OFF,
     "footer_mention": ON_OFF,
+    "footer_checkout": ON_OFF,
     "footer_seconds": ("0", "5", "10", "20", "60"),   # how long each view stays; 0 = until the teacher clicks
 }
 # Numeric settings: (lowest, highest) whole number
@@ -43,6 +46,8 @@ RANGES = {"bank_size": (1, 99),       # passes each student gets when banks refi
           "pass_block_last": (0, 60),        # and at the end (both need a bell schedule)
           "on_time_minutes": (0, 30),        # whole minutes after the bell that still count as on time
           "tardy_absent_percent": (1, 100),  # after this share of the class, a late arrival is "tardy-absent"
+          "checkout_limit": (1, 20),         # items one student may have out at a time
+          "checkout_seconds": (5, 60),       # how long the kiosk waits for an ID after an item is scanned
           "class_goal": (0, 100)}            # percent on time this week, on the hallway display; 0 = no goal
 DEFAULTS = {"bar_style": "thick", "simulator": "on", "test_controls": "show", "identify": "scan", "scan_strict": "on",
             "call_timeout": "60", "max_trip_minutes": "30",
@@ -50,7 +55,8 @@ DEFAULTS = {"bar_style": "thick", "simulator": "on", "test_controls": "show", "i
             "attendance": "on", "hall_pass": "on", "detention": "off", "theme": "standard",
             "footer_time": "on", "footer_attendance": "on", "footer_day": "on", "footer_passes": "off", "footer_mention": "on", "footer_seconds": "10",
             "pass_block_first": "10", "pass_block_last": "10", "on_time_minutes": "2", "tardy_absent_percent": "50",
-            "acknowledge": "on", "class_goal": "90"}
+            "acknowledge": "on", "class_goal": "90",
+            "checkout": "off", "checkout_tap": "off", "checkout_limit": "2", "checkout_seconds": "15", "footer_checkout": "on"}
 MAX_UNKNOWN_SCANS = 20     # unrecognised scans per minute before scanning pauses (stops ID guessing)
 
 # A student is identified by (class period, name): names can repeat across periods.

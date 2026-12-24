@@ -791,9 +791,10 @@ views.settings = async alive => {
   const onOff = v => v === "on" ? "on" : "off";
   const swatch = (...colors) => h("div", {class: "prev"}, colors.map(c => h("i", {class: "sw", style: `background:${c}`})));
 
-  const procedures = section("Procedures", c => `Attendance ${onOff(c.attendance)} · Hall pass ${onOff(c.hall_pass)}`,
+  const procedures = section("Procedures", c => `Attendance ${onOff(c.attendance)} · Hall pass ${onOff(c.hall_pass)} · Resource checkout ${onOff(c.checkout)}`,
     selectRow("Attendance", "attendance", [["on", "On"], ["off", "Off"]], "Students scan their ID at the door. The first scan in a class checks them in."),
-    selectRow("Hall pass", "hall_pass", [["on", "On"], ["off", "Off"]], "The pass, its line, the pass bank and the pass log. Turning a procedure off hides it but keeps its records."));
+    selectRow("Hall pass", "hall_pass", [["on", "On"], ["off", "Off"]], "The pass, its line, the pass bank and the pass log. Turning a procedure off hides it but keeps its records."),
+    selectRow("Resource checkout", "checkout", [["on", "On"], ["off", "Off"]], "Students borrow and return classroom resources at the kiosk. Add the resources on the Resources page."));
   const rules = section("Attendance Rules", c => `On time within ${c.on_time_minutes} min · Tardy-absent after ${c.tardy_absent_percent}% · Detention ${onOff(c.detention)}`,
     numberRow("Minutes after the bell that count as on time", "on_time_minutes", 0, 30),
     numberRow("Tardy becomes tardy-absent after this % of class", "tardy_absent_percent", 1, 100, "50 means halfway through the class."),
@@ -814,6 +815,24 @@ views.settings = async alive => {
     askFor, kiosks.el, scanRows,
     selectRow("Typed IDs", "scan_strict", [["on", "Ignore IDs typed by hand (recommended)"], ["off", "Accept typed IDs"]],
       "A scanner types a whole ID in a fraction of a second. With this on, the kiosk refuses anything typed at human speed."));
+  const touchNote = h("div", {class: "warnbox", hidden: true, style: "margin:0 0 16px"});
+  const checkouts = section("Resource Checkout", c => `${c.checkout_tap === "on" ? "Scan or tap" : "Scan the item"} · Up to ${plural(+c.checkout_limit, "item")} per student`,
+    group("How students check out", "checkout_tap", [
+      ["off", "Scan the item (recommended)", "Students scan the item, then their ID. An item with its own number is returned by scanning it again. Works on every kiosk"],
+      ["on", "Scan or tap", "Adds a choice on the screen after an ID scan: hall pass or borrow something. The kiosk needs a touch screen. Scanning the item still works"]], touchNote),
+    numberRow("Items one student may have out", "checkout_limit", 1, 20),
+    numberRow("Seconds to scan an ID after the item", "checkout_seconds", 5, 60, "After this the kiosk forgets the item, and nothing is checked out."),
+    h("div", {class: "help"}, "Resources can be borrowed while passes are closed or suspended. Add resources and print their labels on the ", h("a", {href: "#resources", style: "color:var(--blue)"}, "Resources page"), "."));
+  let kioskScreens = null, askedKiosks = 0;
+  async function syncTouch(s) {       // is there a touch screen to tap on?
+    const tapping = s.settings.checkout === "on" && s.settings.checkout_tap === "on";
+    touchNote.hidden = !tapping || !kioskScreens || (kioskScreens.open > 0 && kioskScreens.touch === kioskScreens.open);
+    if (kioskScreens) touchNote.textContent = !kioskScreens.open ? "No kiosk is open right now, so it is not known whether it has a touch screen."
+      : kioskScreens.touch ? "One of the open kiosks did not report a touch screen. Students there can scan items but cannot tap." : "The open kiosk did not report a touch screen. Students cannot use the choices without one.";
+    if (!tapping || Date.now() - askedKiosks < 5000) return;
+    askedKiosks = Date.now();
+    try { kioskScreens = await api("/api/admin/checkout/kiosks"); } catch (e) { kioskScreens = null; }
+  }
   const praise = section("Streaks and Badges", c => c.acknowledge === "on" ? "On" + (+c.class_goal && c.attendance === "on" ? ` · Class goal ${c.class_goal}% on time` : "") : "Off",
     selectRow("Streaks and badges", "acknowledge", [["on", "On"], ["off", "Off"]], "Students who are on time, or bring the pass back on time, see their streak and any new badge at the kiosk. Turning this off hides them and keeps the records they are worked out from."),
     numberRow("Class goal: % on time this week", "class_goal", 0, 100, "Shown on the hallway display with how the class is doing. No names, and absences are not counted. 0 hides it."));
@@ -858,14 +877,14 @@ views.settings = async alive => {
       ["show", "Show", "For testing. Adds Take pass and Return pass buttons, and a box to type an ID"]]),
     sensor);
   view.append(pageHead("Settings", "Click a section to open it. Changes save immediately and propagate to the kiosk and hallway display."),
-    procedures, rules, praise, interaction, buffer, passLength, bottomBar, theme, countdown, testing,
+    procedures, rules, praise, checkouts, interaction, buffer, passLength, bottomBar, theme, countdown, testing,
     section("Admin Password", () => "Change the password", passwordCard()),
     section("This Computer", () => "Shut down or restart", computerCard(alive)), msg);
   current.onState = s => {
     syncLength(s);
     groups.forEach(g => g(s));
     const scanning = s.settings.identify === "scan";
-    rules.hidden = !attendanceOn(s);
+    rules.hidden = !attendanceOn(s); checkouts.hidden = s.settings.checkout !== "on"; syncTouch(s);
     [buffer, passLength, countdown, askFor, passInput, sensor].forEach(c => { c.hidden = !passOn(s); });
     scanRows.hidden = !scanning || !passOn(s); kiosks.el.hidden = scanning || !passOn(s); kiosks.sync(); passInput.classList.toggle("dim", scanning);
     simNote.textContent = scanning ? "Not used while students scan ID cards: the scans replace the pass." : s.settings.simulator === "on" && s.settings.test_controls === "hide" ? "The simulator is on, but its buttons are hidden, so nothing can take the pass until you show the test controls." : s.sensor ? "While the simulator is on, the real sensor is ignored. Switching back to Sensor takes over from wherever the pass is."

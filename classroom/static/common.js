@@ -7,12 +7,14 @@ function setTheme(name) {
 try { setTheme(localStorage.getItem("theme")); } catch (e) {}
 
 // Shared live-state client. Calls onState(state, secondsLeft()) on each tick.
+// A kiosk says whether it has a touch screen, so Settings can warn when students are asked to tap without one.
+const touchScreen = () => navigator.maxTouchPoints > 0 || matchMedia("(any-pointer: coarse)").matches;
 function connect(onState, role) {
   let state = null, offset = 0;
   const left = () => state && state.out
     ? state.duration - (Date.now() / 1000 + offset - state.out.started_at) : null;
   function open() {
-    const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws" + (role ? "?role=" + role : ""));
+    const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws" + (role ? `?role=${role}&touch=${+touchScreen()}` : ""));
     ws.onmessage = e => { state = JSON.parse(e.data); offset = state.now - Date.now() / 1000; window.srvOffset = offset; setTheme(state.settings.theme); };
     ws.onclose = () => setTimeout(open, 1000);
   }

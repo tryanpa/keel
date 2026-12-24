@@ -32,6 +32,7 @@
  #scanHint{color:var(--muted);font-weight:800;letter-spacing:.14em;text-transform:uppercase;font-size:1.05rem;min-height:1.3em}
  #closed{flex:none;text-align:center;background:var(--amber-bg);border:2px solid var(--amber-line);color:var(--amber);border-radius:12px;padding:12px 16px;font-weight:800}
  #scanNext{color:var(--ink2);font-weight:700;font-size:1.15rem;min-height:1.5em}
+ .itemhint{color:var(--ink2);font-weight:700;font-size:1.15rem}#scanNext:empty:has(+.itemhint:not([hidden])){display:none}
  #scanTest{display:flex;align-items:center;gap:10px}#scanTest input{width:150px;padding:8px 10px}
  #susp{flex:none;text-align:center;background:var(--red-bg);border:2px solid var(--over);color:var(--red-ink);border-radius:12px;padding:12px 16px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;font-size:1.05rem}
  /* Pairing: shown instead of the names until a teacher enters a code from the Admin page */
@@ -70,6 +71,23 @@
  .mystreaks span{font-size:1rem}.mystreaks small{display:block;color:var(--ink2);font-size:.85rem;margin-top:2px}
  .mybadges{display:flex;flex-wrap:wrap;justify-content:center;gap:14px 18px;--art:64px}.mybadges div{width:112px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:.85rem;line-height:1.2}
  .mybadges small{color:var(--ink2);font-weight:700}
+ /* Resource checkout: an item waiting for an ID, and the choices a student can tap */
+ #desk{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(12px,3vh,26px);text-align:center}
+ #desk h1{font-size:clamp(1.8rem,5vw,3.8rem);line-height:1.05}
+ #desk .problem{color:var(--red-ink);font-weight:800;font-size:1.2rem}
+ #desk .say{color:var(--ink2);font-weight:700;font-size:1.05rem}
+ .thing{padding:clamp(14px,4vh,34px) clamp(24px,5vw,56px);background:var(--panel);border:2px solid var(--border);border-radius:16px}
+ .thing b{display:block;font-weight:900;font-size:clamp(1.8rem,5vw,3.4rem);line-height:1.1}.thing span{display:block;margin-top:8px;color:var(--ink2);font-weight:700;font-size:1.1rem}
+ .choices{flex:1;min-height:0;width:100%;display:grid;gap:14px;overflow-y:auto;padding:2px 8px 8px 2px;grid-auto-rows:minmax(var(--row,96px),1fr);grid-template-columns:repeat(var(--cols,3),minmax(0,1fr))}
+ .choices .tile{gap:8px;border-width:2px;border-color:var(--green-line)}
+ .choices .tile b{font-weight:900;font-size:var(--big,clamp(1.3rem,3.4vw,2.8rem));line-height:1.05}.choices .tile span{font-size:clamp(.8rem,1.6vw,1.1rem);font-weight:700}
+ .choices .tile.blue{background:var(--blue-bg);color:var(--blue);border-color:var(--blue-line)}
+ .choices .tile.queued{border-color:var(--amber-line)}
+ .choices .tile:disabled{background:var(--panel2);color:var(--ink2);border:2px dashed var(--muted);box-shadow:none;cursor:default;transform:none}
+ #desk .deskbar{flex:none;display:flex;align-items:center;justify-content:center;gap:20px;flex-wrap:wrap}#desk .ghost{min-height:52px;padding:0 24px}
+ [data-theme=memphis] :is(.thing,.choices .tile) b{font-family:var(--show);font-weight:400;letter-spacing:.03em}
+ [data-theme=memphis] .thing{border:3px solid #1a1a1a;border-radius:0;box-shadow:6px 6px 0 #1a1a1a}
+ @media (max-height:700px){#desk h1{font-size:1.7rem}.choices{gap:10px}}
  .mycard .note{color:var(--amber);font-size:1.1rem}.mycard .daygrid{max-width:460px}
 </style>
 <body class="kiosk">
@@ -98,12 +116,14 @@
   <div class="ready"><i>▩</i> Ready to scan</div>
   <div id="scanMsg" role="status" aria-live="polite"></div>
   <div id="scanNext"></div>
+  <div id="itemHint" class="itemhint" hidden>Borrowing or returning? Scan the item first.</div>
  </div>
+ <div id="desk" hidden></div>
  <button class="ghost" id="mine" hidden onclick="askMine()">My streaks and badges</button>
 </main>
 <div class="footer"><span id="status">Waiting</span>
  <span id="scanTest" hidden><span class="label">Simulator</span>
- <input id="testId" placeholder="Type an ID" autocomplete="off" inputmode="numeric"><button class="ghost" onclick="testScan()">Scan</button></span>
+ <input id="testId" placeholder="Type an ID" autocomplete="off"><button class="ghost" onclick="testScan()">Scan</button></span>
  <span class="sim" id="sim" hidden><span class="label">Simulator</span>
  <button class="ghost" onclick="sim(false)">Take pass</button><button class="ghost" onclick="sim(true)">Return pass</button></span></div>
 <script src="common.js"></script><script src="badges.js"></script>
@@ -117,7 +137,7 @@ let S = null, period = null, idle = null, last = "", leftNow = null;
 const scanMode = () => !!S && (S.settings.identify === "scan" || !passOn(S));
 // Tapping needs the class lists, which the server only sends to a paired kiosk.
 const needsPairing = () => !!S && !scanMode() && !S.roster;
-const scannerOn = () => !!S && (attendanceOn(S) || scanMode());   // check-in uses the scanner in tap mode too
+const scannerOn = () => !!S && (attendanceOn(S) || scanMode() || !!S.checkout);   // check-in and checkout use the scanner in tap mode too
 
 // ---- popup (late return, blocked). Closes on OK, a tap anywhere, or after 20 seconds.
 const POPUP_MS = 5000;
@@ -130,6 +150,61 @@ function showPopup(kind, title, body, extra, ms = POPUP_MS) {
 }
 function closePopup() { stopConfetti(); setAsking(false); $("popup").hidden = true; clearTimeout(popupTimer); }
 $("popup").addEventListener("click", closePopup);
+
+// ---- resource checkout. `desk` is what covers the usual screen: an item waiting for an ID, or something to tap.
+// It goes away by itself, and nothing is borrowed until the last step.
+const CHOICE_MS = 10000, BROWSE_MS = 20000;
+let desk = null, deskTimer = null;
+function setDesk(d, ms) { clearTimeout(deskTimer); desk = d; if (d) deskTimer = setTimeout(closeDesk, ms); drawDesk(); render(); }
+function closeDesk() { if (desk) setDesk(null); }
+const heading = (first, second) => { const t = el("h1", "", first + " "); t.append(el("span", "green", second)); return t; };
+function choice(big, small, cls, onclick) {
+  const b = el("button", "tile " + cls, "");
+  b.append(el("b", "", big), ...(small ? [el("span", "", small)] : [])); b.disabled = !onclick; b.onclick = onclick; return b;
+}
+function choices(tiles, cols, vars = {}) {
+  const g = el("div", "choices", "");
+  g.style.setProperty("--cols", cols); Object.entries(vars).forEach(([k, v]) => g.style.setProperty(k, v)); g.append(...tiles); return g;
+}
+const deskBar = (text, back) => {
+  const d = el("div", "deskbar", ""), b = el("button", "ghost", back ? "← Back" : "Cancel");
+  b.onclick = back || closeDesk; d.append(b, el("span", "say", text)); return d;
+};
+function drawDesk() {
+  const box = $("desk");
+  if (!desk) return box.replaceChildren();
+  if (desk.step === "item") {
+    const t = el("div", "thing", "");
+    t.append(el("b", "", desk.item), el("span", "", desk.message));
+    box.replaceChildren(t, heading("Now Scan Your", "Student ID"), el("div", "problem", desk.problem || ""), deskBar(desk.counted ? "Borrowing or returning, scan your ID." : "To borrow it, scan your ID."));
+    return;
+  }
+  const c = desk.c, act = body => () => { const id = desk.id; lastCode = ""; closeDesk(); send({id, ...body}); };
+  const browse = step => setDesk({...desk, step}, step === "choose" ? CHOICE_MS : BROWSE_MS);
+  if (desk.step === "choose") {
+    const pass = c.pass, tiles = c.held.map(i => choice("Return " + i.item, "Due back " + dueText(i.due_at), "queued", act({item: i.code, action: "return"})));
+    if (pass) {
+      const no = {suspended: "Passes are suspended", closed: S.closed ? closedText(S.closed) : "Passes are closed", paused: "On hold. See your teacher", no_passes: "No passes left"}[pass.blocked];
+      const left = pass.remaining == null ? "" : ` ${pass.remaining} pass${pass.remaining === 1 ? "" : "es"} left.`;
+      tiles.push(choice("Hall pass", no || (pass.waiting ? "You are already in line" : (pass.busy ? "Join the line." : "Available now.") + left), "", no || pass.waiting ? null : act({action: "pass"})));
+    }
+    if (c.resources.length) tiles.push(choice("Borrow something", c.resources.slice(0, 3).map(r => r.name).join(", ") + (c.resources.length > 3 ? " and more" : ""), "blue", () => browse("resources")));
+    box.replaceChildren(heading(c.student + ",", "What Do You Need?"), choices(tiles, tiles.length > 4 ? 3 : Math.min(tiles.length, tiles.length === 4 ? 2 : 3)), deskBar("Tap one. This closes in 10 seconds and nothing is taken."));
+  } else if (desk.step === "resources") {
+    const n = c.resources.length;
+    box.replaceChildren(heading("Borrow", "Something"), choices(c.resources.map(r => choice(r.name, r.here ? `${r.here} of ${r.total} here` : "All out", "blue",
+      !r.here ? null : r.counted ? act({item: r.code, action: "borrow"}) : () => { desk.r = r; browse("items"); })), n > 8 ? 4 : n > 3 ? 3 : n), deskBar("", () => browse("choose")));
+  } else {
+    const items = desk.r.items, long = Math.max(...items.map(i => i.label.length));
+    const cols = long > 4 ? 3 : items.length > 40 ? 10 : items.length > 12 ? 6 : 4;
+    box.replaceChildren(heading(desk.r.name + ":", "Tap Its Number"), choices(items.map(i => choice(i.label, i.out ? "Out" : "", "blue", i.out ? null : act({item: i.code, action: "borrow"}))),
+      cols, {"--row": "56px", "--big": long > 4 ? "clamp(1rem,2.2vw,1.6rem)" : "clamp(1.2rem,3vw,2.2rem)"}), deskBar("", () => browse("resources")));
+  }
+}
+function dueText(ts) {          // midnight is the end of the day before
+  const d = new Date(ts * 1000), day = new Date(ts * 1000 - 1000), midnight = !d.getHours() && !d.getMinutes(), today = day.toDateString() === new Date().toDateString();
+  return midnight ? (today ? "today" : day.toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"})) : (today ? "at " : day.toLocaleDateString([], {month: "short", day: "numeric"}) + ", ") + clockText(ts);
+}
 const lateText = sec => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 function lateNotice(n) {
   if (!n || n.n === lateSeen) return;
@@ -223,11 +298,11 @@ function submitMine(code) {
 
 // ---- ID scan mode: a USB scanner types the ID and presses Enter, like a very fast keyboard.
 let idleTimer = null, wasScan = false, buf = "", times = [], lastCode = "", lastCodeAt = 0, msgTimer = null;
-function showScan(res, status) {
-  const ok = ["started", "returned"].includes(res.result);
+function showScan(res) {
+  const ok = ["started", "returned", "borrowed", "item_returned"].includes(res.result);
   const verdict = res.result === "checked_in" ? {"on-time": "On time", "tardy": "Tardy"}[res.status] || "Very late" : "";
   const cls = verdict ? (res.status === "on-time" ? "ok" : "warn") : res.result === "returned" && res.over ? "warn" : ok ? "ok"
-    : ["queued", "waiting", "already_in", "closed"].includes(res.result) ? "info" : "bad";
+    : ["queued", "waiting", "already_in", "closed", "still_out"].includes(res.result) ? "info" : "bad";
   const text = res.message || "Something went wrong. Please see your teacher.", praise = praiseLine(res.praise);
   const won = res.praise && res.praise.badges.length ? res.praise.badges : null;
   if (!$("popup").hidden) closePopup();      // e.g. the last student's card is still up
@@ -246,8 +321,23 @@ function submitScan(code, typed) {
   if (code === lastCode && now - lastCodeAt < 1500) return;   // scanners often read a card twice
   lastCode = code; lastCodeAt = now;
   if (asking) { submitMine(code); return; }
-  post("/api/scan", {id: code}).then(r => r.json().then(j => showScan(j, r.status)))
-    .catch(() => showScan({result: "error", message: "Can't reach the pass server. Please see your teacher."}));
+  send({id: code, ...(desk && desk.step === "item" ? {item: desk.code} : {})});
+}
+function send(body) {
+  post("/api/scan", body).then(r => r.json().then(j => {
+    if (j.result === "item") {          // ask for the ID next
+      if (!$("popup").hidden) closePopup();
+      $("scanMsg").className = "";
+      return setDesk({step: "item", item: j.item, code: j.code, counted: j.counted, message: j.message}, +S.settings.checkout_seconds * 1000);
+    }
+    if (j.result === "choose") {
+      if (!$("popup").hidden) closePopup();
+      $("scanMsg").className = "";
+      return setDesk({step: "choose", id: body.id, c: j}, CHOICE_MS);
+    }
+    if (j.result === "not_found" && desk && desk.step === "item" && body.item === desk.code) { desk.problem = j.message; return drawDesk(); }
+    closeDesk(); showScan(j);
+  })).catch(() => { closeDesk(); showScan({result: "error", message: "Can't reach the pass server. Please see your teacher."}); });
 }
 function finishScan() {
   clearTimeout(idleTimer);
@@ -370,7 +460,8 @@ if (document.fonts) document.fonts.ready.then(() => { if (S) layout(); });
 
 function render() {
   if (!S) return;
-  $("tapview").hidden = scanMode() || needsPairing(); $("scanview").hidden = !scanMode(); $("pairview").hidden = !needsPairing();
+  $("desk").hidden = !desk;
+  $("tapview").hidden = !!desk || scanMode() || needsPairing(); $("scanview").hidden = !!desk || !scanMode(); $("pairview").hidden = !!desk || !needsPairing();
   if (needsPairing()) { period = null; last = ""; $("main").replaceChildren(); return; }      // unpaired: nothing stays behind in the page
   if (scanMode()) { wasScan = true; return; }
   if (wasScan) { wasScan = false; last = ""; period = null; }   // coming back from scan mode: rebuild and re-measure
@@ -396,7 +487,9 @@ function render() {
 if (location.hash.length > 1) show(decodeURIComponent(location.hash.slice(1)));  // e.g. /#3 opens period 3
 connect((s, left) => {
   S = s; leftNow = left; setPill(s); lateNotice(s.late_notice); praiseNotice(s.praise_notice);
-  $("mine").hidden = s.settings.acknowledge !== "on" || !scannerOn() || needsPairing();
+  if (desk && !s.checkout) closeDesk();
+  $("itemHint").hidden = !(s.checkout && s.checkout.ready);
+  $("mine").hidden = !!desk || s.settings.acknowledge !== "on" || !scannerOn() || needsPairing();
   const susp = passOn(s) && s.settings.passes_suspended === "on";
   $("susp").hidden = !susp;
   $("closed").hidden = susp || !s.closed;
