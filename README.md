@@ -78,7 +78,15 @@ Paired kiosks are listed in `data/kiosks.json`, with only a hash of each one's k
 1. **Bell Schedules** in the admin site: replace the sample times with yours. Attendance and the pass hours both depend on this.
 2. **Roster**: import your CSV. A student in two of your classes is listed once for each.
 3. **Settings**: choose which procedures are on, the tardy rules, the class goal, and the theme (Standard or Memphis).
-4. Check the computer's clock and time zone. A Pi that is unplugged with no network or clock battery loses the time.
+4. Check the computer's clock and time zone. A Pi that is unplugged with no internet or clock battery loses the time.
+
+### On a network with no internet
+
+The kiosk, hallway display and admin pages load everything from the server, fonts included, so they work on an isolated network. Two things still need care:
+
+- **Installing and updating** need the internet. Set the computer up first, then move it to the isolated network.
+- **The clock:** computers normally set their clock from the internet. Without it a Pi has the wrong time after losing power, and
+  attendance follows the clock. Give the Pi a clock battery (the Pi 5 has a connector for one; older models need an add-on clock board).
 
 ## Attendance
 
@@ -370,3 +378,5 @@ The package, settings, service and data files have neutral names, so nothing els
 ## License
 
 GPLv3, the license Desoto already used. See [LICENSE](LICENSE).
+
+The fonts in `classroom/static/fonts/` (Lobster, Montserrat, Bebas Neue and Space Mono) are under the SIL Open Font License. Each one's license is in that folder.
