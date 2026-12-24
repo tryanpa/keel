@@ -80,7 +80,7 @@ Both numbers are settings. This is a memory aid for taking the official roll, no
   A second scan within 10 seconds is treated as the same card read twice. In tap-a-name mode, scans only check students in.
 - **Wrong class:** a student whose class isn't meeting is told so, and nothing is recorded. When no class is meeting, a scan only works the pass.
 - **Attendance** page: any day, by period. Change a student's status with **Mark…**, or export the day to CSV.
-- **Attendance Trends**: percent on time by day, and on-time, late and absent counts per student. A class where nobody checked in
+- **Attendance Data**: percent on time by day, and on-time, late and absent counts per student. A class where nobody checked in
   (a holiday, or a period that didn't meet) isn't counted. Past days keep the roster they had, so a new roster doesn't change old absences.
 - **Detention**: a list of detentions owed and served. Off until you turn it on in Settings.
 
@@ -137,7 +137,7 @@ old service off with `sudo systemctl disable --now desoto`, and take the `desoto
 
 ## Admin
 
-The menu has four groups: **Current** (Live), **Records** (Attendance, Streaks & Badges, Detention, Pass Log), **Analytics** (Attendance Trends,
+The menu has four groups: **Current** (Live), **Records** (Attendance, Streaks & Badges, Detention, Pass Log), **Analytics** (Attendance Data,
 Pass Data) and **Setup** (Roster, Bell Schedules, Pass Bank, Settings).
 
 - **Live** follows the class. While you take roll it shows who isn't here yet; once passes open it shows who is out and who is waiting;

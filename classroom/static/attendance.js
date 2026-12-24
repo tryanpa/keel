@@ -1,5 +1,5 @@
 "use strict";
-// Attendance pages of the admin app: Attendance, Trends, Detention and Bell Schedules.
+// Attendance pages of the admin app: Attendance, Attendance Data, Detention and Bell Schedules.
 // Same rule as admin.js: every value goes into the page as text, never as HTML.
 
 const STATUS = {"on-time": ["On time", "ok"], "tardy": ["Tardy", "tardy"], "tardy-absent": ["Tardy-absent", "tardy"],
@@ -9,7 +9,7 @@ const statusBadge = s => badge(...STATUS[s]);
 // --------------------------------------------------------------- Attendance
 const fAtt = {date: "", period: null, status: "", q: ""};
 views.attendance = async alive => {
-  const view = $("view"), tiles = h("div", {class: "tiles"}), body = h("div"), sub = h("span", {class: "help"}), msg = h("span", {class: "help"});
+  const view = $("view"), counts = h("div", {class: "counts"}), body = h("div"), sub = h("span", {class: "help"}), msg = h("span", {class: "help"});
   let d = null, days = [], key = null;
   const dateIn = h("input", {type: "date", "aria-label": "Date", onchange: e => { if (e.target.value) go(e.target.value); }});
   const older = btn("← Older", () => go(days.find(x => x < d.date)), "sm"), newer = btn("Newer →", () => go(days.filter(x => x > d.date).pop()), "sm");
@@ -44,9 +44,9 @@ views.attendance = async alive => {
     pSel.replaceChildren(h("option", {value: ""}, "All periods"), ...periods.map(p => h("option", {value: p, selected: p === period}, "Period " + p)));
     const inPeriod = d.students.filter(s => !period || s.period === period), n = k => inPeriod.filter(s => s.status === k).length;
     const pct = k => inPeriod.length ? `${Math.round(100 * n(k) / inPeriod.length)}%` : "";
-    tiles.replaceChildren(...[["on-time", "green"], ["tardy", "amber"], ["tardy-absent", "amber"], ["absent", "red"]].map(([k, c]) => {
-      const t = stat(STATUS[k][0]); t.set(String(n(k)), pct(k), n(k) ? c : ""); return t.el; }),
-      ...(n("expected") ? [(() => { const t = stat("Not yet"); t.set(String(n("expected")), "class is starting or later today"); return t.el; })()] : []));
+    // One line of counts; the large boxes are on Attendance Data.
+    counts.replaceChildren(...[["on-time", "green"], ["tardy", "amber"], ["tardy-absent", "amber"], ["absent", "red"], ["expected", ""]].filter(([k]) => k !== "expected" || n(k)).map(([k, c]) =>
+      h("div", null, h("b", {class: n(k) ? c : ""}, String(n(k))), ` ${STATUS[k][0]}`, n(k) && k !== "expected" ? h("small", null, ` ${pct(k)}`) : null)));
     sub.textContent = `${longDate(d.date)}${d.date === d.today && d.schedule ? ` · ${d.schedule} schedule` : ""}`;
     const q = fAtt.q.toLowerCase();
     const rows = inPeriod.filter(s => (!fAtt.status || s.status === fAtt.status) && (!q || s.name.toLowerCase().includes(q) || s.id.includes(q)));
@@ -64,14 +64,14 @@ views.attendance = async alive => {
   });
   const list = card("Students", msg, exp); list.append(body);
   view.append(pageHead("Attendance", `The ATTENDANCE record is intended as a memory aid and is not a replacement for the official classroom roll. If your school supports attendance sync with ${APP_NAME}, that will be set up at deployment.`, sub),
-    h("div", {class: "filters"}, older, dateIn, newer, pSel, sSel, qIn), tiles, list);
+    h("div", {class: "filters"}, older, dateIn, newer, pSel, sSel, qIn), counts, list);
   current.onIds = () => { if (d) draw(); };
   current.onState = s => { const k = JSON.stringify([s.attendance_version, s.class, s.roster]); if (key !== null && k !== key && !fAtt.date) load(); key = k; };
   current.timer = setInterval(() => { if (!fAtt.date) load(); }, 30000);
   await load();
 };
 
-// ------------------------------------------------------------------- Trends
+// --------------------------------------------------------- Attendance Data
 const fTr = {preset: "30", start: "", end: "", period: ""};
 views.trends = async alive => {
   const view = $("view"), tiles = h("div", {class: "tiles"}), chart = h("div", {class: "body"}), body = h("div");
@@ -107,7 +107,7 @@ views.trends = async alive => {
   }
   const exp = btn("Export CSV", async () => { try { await download("/api/admin/attendance.csv?" + qs({...rangeOf(fTr), period: fTr.period}), "attendance.csv"); } catch (e) { alert(errText(e)); } });
   const c1 = card("On time, by day"), c2 = card("Per student", exp); c1.append(chart); c2.append(body);
-  view.append(pageHead("Attendance Trends", "All data for this view is locally gathered. It will not reflect excused absences or any other office code. The school's official roll is the authoritative record for attendance. If you do not need attendance tracking, it can be turned off under PROCEDURES under SETTINGS."),
+  view.append(pageHead("Attendance Data", "All data for this view is locally gathered. It will not reflect excused absences or any other office code. The school's official roll is the authoritative record for attendance. If you do not need attendance tracking, it can be turned off under PROCEDURES under SETTINGS."),
     await filterBar(fTr, load), tiles, c1, c2);
   current.redraws.push(drawChart);
   await load();
