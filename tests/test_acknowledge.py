@@ -4,6 +4,7 @@ from datetime import date, timedelta
 import pytest
 
 from classroom.acknowledge import tally
+from conftest import pair
 from test_attendance import MON, room  # noqa: F401  (the room fixture)
 
 AVA, BEN = "1234567", "7654321"
@@ -86,7 +87,7 @@ def test_a_trip_the_teacher_ended_does_not_count(room):
 
 
 def test_tap_mode_return_shows_on_the_kiosk_only(room):
-    room.put("/api/admin/settings", json={"identify": "tap"})
+    pair(room)
     for day in school_days(2):
         room.clock.at(day, "08:35")
         room.post("/api/queue", json={"period": "1", "student": "Ava Johnson"})

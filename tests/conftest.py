@@ -19,3 +19,11 @@ def teacher(state, **parts):
     c = TestClient(create_app(state, auth=auth, **parts))
     assert c.post("/api/auth/login", json={"password": PASSWORD}).status_code == 200
     return c
+
+
+def pair(c):
+    """Turn tapping on and pair this client, the way a teacher does: a code from Settings, entered on the kiosk."""
+    assert c.put("/api/admin/settings", json={"identify": "tap"}).status_code == 200
+    code = c.post("/api/admin/kiosks/code").json()["code"]
+    assert c.post("/api/kiosk/pair", json={"code": code}).status_code == 200
+    return c

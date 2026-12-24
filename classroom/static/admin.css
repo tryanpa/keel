@@ -222,3 +222,4 @@ table.t{width:100%;border-collapse:collapse}
 .gatebox .btn{padding:14px}.gatebox .errbox,.pwform .errbox,.pwform .okbox{margin-top:0}
 .pwform{display:flex;flex-direction:column;gap:14px;max-width:460px}
 .showpw{display:flex;align-items:center;gap:8px;font-size:.85rem;font-weight:600;color:var(--ink2);cursor:pointer}
+.paircode{margin-bottom:14px}.paircode b{font-family:var(--mono);font-size:2.6rem;letter-spacing:.12em;color:var(--green)}

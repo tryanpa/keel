@@ -12,8 +12,7 @@ def make(scan=True, log=None):
     t = [1000.0]
     s = PassState({}, 420, clock=lambda: t[0], log=log)
     s.set_roster(ROSTER)
-    if scan:
-        s.set_setting("identify", "scan")
+    s.set_setting("identify", "scan" if scan else "tap")
     return s, t
 
 

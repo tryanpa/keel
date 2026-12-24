@@ -34,6 +34,14 @@
  #scanNext{color:var(--ink2);font-weight:700;font-size:1.15rem;min-height:1.5em}
  #scanTest{display:flex;align-items:center;gap:10px}#scanTest input{width:150px;padding:8px 10px}
  #susp{flex:none;text-align:center;background:var(--red-bg);border:2px solid var(--over);color:var(--red-ink);border-radius:12px;padding:12px 16px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;font-size:1.05rem}
+ /* Pairing: shown instead of the names until a teacher enters a code from the Admin page */
+ #pairview{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(10px,2.2vh,20px);text-align:center;min-height:0}
+ #pairview p{margin:0;max-width:620px;color:var(--ink2);font-weight:700;line-height:1.4}
+ #pairCode{width:min(340px,80vw);padding:10px 12px;text-align:center;font-family:var(--mono);font-weight:700;font-size:2.2rem;letter-spacing:.3em;color:var(--text);background:var(--panel);border:2px solid var(--border);border-radius:12px}
+ #pairMsg{min-height:1.3em;font-weight:800;color:var(--red-ink)}
+ #keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:min(340px,80vw)}
+ #keys .ghost{font-size:1.3rem;letter-spacing:0;padding:0;min-height:clamp(44px,8vh,64px)}
+ @media (max-height:700px){#pairview h1{font-size:1.4rem}#pairview p{font-size:.85rem}#pairview{gap:6px}#pairCode{font-size:1.4rem;padding:4px}#keys{gap:6px}#keys .ghost{min-height:40px}}
  /* Popup: late return / blocked (only ever shown on the kiosk) */
  #popup{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.74);display:flex;align-items:center;justify-content:center;padding:24px}
  .pcard{width:min(760px,100%);background:var(--panel);border:3px solid var(--amber);border-radius:22px;padding:34px 40px;text-align:center}
@@ -77,6 +85,13 @@
   <div class="head"><button class="ghost" id="back" hidden onclick="show(null)">← Periods</button><h1 id="h1"></h1></div>
   <div id="main"></div>
  </div>
+ <div id="pairview" hidden>
+  <h1>Pair This <span class="green">Kiosk</span></h1>
+  <p>Teachers: enter the code from Settings, Student Interaction on the Admin page. Student names are not shown until this kiosk is paired.</p>
+  <input id="pairCode" aria-label="Pairing code" inputmode="none" autocomplete="off" maxlength="6" placeholder="······">
+  <div id="pairMsg" role="alert"></div>
+  <div id="keys"></div>
+ </div>
  <div id="scanview" hidden>
   <h1>Scan Your<br><span class="green">Student ID</span></h1>
   <div id="scanHint"></div>
@@ -100,6 +115,8 @@ startClock($("clock"));
 let S = null, period = null, idle = null, last = "", leftNow = null;
 // The scan screen shows when scans work the pass, or when there is no pass to tap for.
 const scanMode = () => !!S && (S.settings.identify === "scan" || !passOn(S));
+// Tapping needs the class lists, which the server only sends to a paired kiosk.
+const needsPairing = () => !!S && !scanMode() && !S.roster;
 const scannerOn = () => !!S && (attendanceOn(S) || scanMode());   // check-in uses the scanner in tap mode too
 
 // ---- popup (late return, blocked). Closes on OK, a tap anywhere, or after 20 seconds.
@@ -245,6 +262,7 @@ function testScan() { const i = $("testId"); if (i.value.trim()) { submitScan(i.
 function onKey(e) {
   if (!scannerOn()) return;
   if (e.target && e.target.id === "testId") { if (e.key === "Enter") { e.preventDefault(); testScan(); } return; }
+  if (e.target && e.target.id === "pairCode") return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const now = performance.now();
   if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); finishScan(); return; }
@@ -293,6 +311,32 @@ function leave(p, n) {
   post("/api/queue/" + encodeURIComponent(p) + "/" + encodeURIComponent(n), null, "DELETE").then(() => { say(`${n} removed from line`); show(null); });
 }
 
+// ---- pairing. Six digits, by touch or keyboard; the last one sends it.
+const pairCode = $("pairCode");
+let pairing = false;
+async function tryPair() {
+  pairCode.value = pairCode.value.replace(/\D/g, "");
+  if (pairCode.value) $("pairMsg").textContent = "";
+  if (pairCode.value.length < 6 || pairing) return;
+  pairing = true;
+  try {
+    const r = await post("/api/kiosk/pair", {code: pairCode.value});
+    if (r.ok) { location.reload(); return; }        // connects again, now as a paired kiosk
+    $("pairMsg").textContent = (await r.json()).detail;
+  } catch (e) { $("pairMsg").textContent = "Can't reach the server. Try again in a moment."; }
+  pairCode.value = ""; pairing = false;
+}
+pairCode.addEventListener("input", tryPair);
+$("keys").append(...["1", "2", "3", "4", "5", "6", "7", "8", "9", "Clear", "0", "⌫"].map(k => {
+  const b = el("button", "ghost", k);
+  if (k === "⌫") b.setAttribute("aria-label", "Delete");
+  b.onclick = () => {
+    if (pairing) return;
+    pairCode.value = k === "Clear" ? "" : k === "⌫" ? pairCode.value.slice(0, -1) : (pairCode.value + k).slice(0, 6);
+    tryPair();
+  };
+  return b; }));
+
 // Choose columns/rows so the tiles are as big as possible for the space (and the number of tiles),
 // then size the text from the tile size. Tiles never get smaller than 52px tall: past that it scrolls.
 function layout() {
@@ -321,12 +365,13 @@ function layout() {
     g.style.setProperty("--pl", Math.max(12, Math.min(best.th * 0.14, 24)) + "px");
   }
 }
-new ResizeObserver(() => { if (S && !scanMode()) layout(); }).observe($("main"));     // the window, or a banner above or below it
+new ResizeObserver(() => { if (S && !scanMode() && !needsPairing()) layout(); }).observe($("main"));     // the window, or a banner above or below it
 if (document.fonts) document.fonts.ready.then(() => { if (S) layout(); });
 
 function render() {
   if (!S) return;
-  $("tapview").hidden = scanMode(); $("scanview").hidden = !scanMode();
+  $("tapview").hidden = scanMode() || needsPairing(); $("scanview").hidden = !scanMode(); $("pairview").hidden = !needsPairing();
+  if (needsPairing()) { period = null; last = ""; $("main").replaceChildren(); return; }      // unpaired: nothing stays behind in the page
   if (scanMode()) { wasScan = true; return; }
   if (wasScan) { wasScan = false; last = ""; period = null; }   // coming back from scan mode: rebuild and re-measure
   const key = JSON.stringify([S.queue, S.out, S.roster, period]);
@@ -351,7 +396,7 @@ function render() {
 if (location.hash.length > 1) show(decodeURIComponent(location.hash.slice(1)));  // e.g. /#3 opens period 3
 connect((s, left) => {
   S = s; leftNow = left; setPill(s); lateNotice(s.late_notice); praiseNotice(s.praise_notice);
-  $("mine").hidden = s.settings.acknowledge !== "on" || !scannerOn();
+  $("mine").hidden = s.settings.acknowledge !== "on" || !scannerOn() || needsPairing();
   const susp = passOn(s) && s.settings.passes_suspended === "on";
   $("susp").hidden = !susp;
   $("closed").hidden = susp || !s.closed;

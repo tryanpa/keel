@@ -62,6 +62,6 @@ views.streaks = async alive => {
   mention.append(mentionBody); list.append(body);
   view.append(pageHead("Streaks & Badges", `Students can only see their own badges and streaks at the kiosk. An absence doesn't end a streak, but arriving tardy or returning late from a pass does. If ${APP_NAME} is synced with a SIS, this can be changed.`),
     h("div", {class: "filters"}, pSel, qIn), mention, one, list);
-  current.onState = s => { const k = JSON.stringify([s.attendance_version, s.class, s.roster, s.out && s.out.started_at, s.settings.attendance, s.settings.hall_pass]); if (key !== null && k !== key) load(); key = k; };
+  current.onState = s => { const k = JSON.stringify([s.attendance_version, s.class, s.roster_version, s.out && s.out.started_at, s.settings.attendance, s.settings.hall_pass]); if (key !== null && k !== key) load(); key = k; };
   await load();
 };

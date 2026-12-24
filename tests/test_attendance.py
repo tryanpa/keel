@@ -8,7 +8,7 @@ from classroom.app import create_app
 from classroom.db import TripLog, open_records
 from classroom.schedule import Schedules, clean_schedules
 from classroom.state import PassState
-from conftest import teacher
+from conftest import pair, teacher
 
 ROSTER = {"1": [{"name": "Ava Johnson", "id": "1234567"}, {"name": "Ben Carter", "id": "7654321"}],
           "2": [{"name": "Ava Johnson", "id": "1234567"}, {"name": "Cy Young", "id": "5555555"}]}
@@ -152,7 +152,7 @@ def test_check_in_still_works_while_passes_are_suspended(room):
 
 
 def test_pass_window_in_tap_mode_and_when_set_to_zero(room):
-    room.put("/api/admin/settings", json={"identify": "tap"})
+    pair(room)
     join = lambda: room.post("/api/queue", json={"period": "1", "student": "Ben Carter"})
     room.clock.at(MON, "08:16"); r = join()
     assert r.status_code == 409 and r.json()["reason"] == "closed"
