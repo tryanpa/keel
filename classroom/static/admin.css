@@ -8,7 +8,16 @@ nav a.on{background:var(--green-bg);border-color:var(--green-line);color:var(--g
 nav .sp{flex:1}
 nav label.chk{display:flex;gap:10px;align-items:center;padding:12px;color:var(--ink2);font-weight:700;font-size:.85rem;cursor:pointer}
 #view{padding:32px 36px;overflow-y:auto;min-width:0}
-h2{margin:0;font-weight:900;font-size:1.9rem}.lead{color:var(--muted);font-weight:600;margin:6px 0 22px}
+h2{margin:0;font-weight:900;font-size:1.9rem}
+/* a page's title, its "i" button, and the bubble that opens from it */
+.pagehead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-bottom:20px}
+.ibtn{position:relative;width:22px;height:22px;flex:none;padding:0;border:2px solid currentColor;border-radius:50%;background:none;color:var(--ink2);font:700 13px/18px Georgia,"Times New Roman",serif;letter-spacing:0;text-align:center;text-transform:none;cursor:pointer}
+.ibtn::after{content:"";position:absolute;inset:-11px}      /* a finger-sized target */
+.ibtn:hover,.ibtn:has(+.bubble:popover-open){color:var(--green)}
+.ibtn:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.label .ibtn{margin:-4px 0 -4px 6px;vertical-align:middle}
+.bubble{position:fixed;inset:auto;margin:0;padding:16px 18px;max-height:45vh;overflow:auto;background:var(--panel2);color:var(--text);border:1px solid var(--muted);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.45);font:600 .92rem/1.55 var(--head);letter-spacing:0;text-transform:none;text-align:left}
+[data-theme=memphis] .bubble{background:var(--panel);border:3px solid #1a1a1a;border-radius:0;box-shadow:6px 6px 0 #1a1a1a}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .grow{flex:1}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:22px}

@@ -133,6 +133,25 @@ function stat(label) {
   return {el, set(value, sub, cls) { v.textContent = value; v.className = "v " + (cls || ""); s.textContent = sub || ""; }};
 }
 function card(title, ...rest) { return h("div", {class: "card"}, h("header", null, h("div", {class: "label"}, title), ...rest)); }
+// A small "i" button that opens a bubble of instructions. text may be a function, read each time the bubble opens.
+function info(about, text) {
+  const bubble = h("div", {class: "bubble", popover: "auto", role: "note"}), b = h("button", {class: "ibtn", type: "button", "aria-label": `About ${about}`}, "i");
+  b.popoverTargetElement = bubble;
+  bubble.addEventListener("beforetoggle", e => {
+    if (e.newState !== "open") return;
+    bubble.textContent = typeof text === "function" ? text() : text;
+    const r = b.getBoundingClientRect(), width = Math.min(440, innerWidth - 24), below = r.top < innerHeight / 2;      // opens toward the roomier side
+    Object.assign(bubble.style, {width: width + "px", left: Math.max(12, Math.min(r.left - 14, innerWidth - width - 12)) + "px",
+      top: below ? r.bottom + 10 + "px" : "auto", bottom: below ? "auto" : innerHeight - r.top + 10 + "px"});
+  });
+  return [b, bubble];
+}
+// The bubble stays put while the page moves under it, so close it then.
+const closeBubble = e => { const b = document.querySelector(".bubble:popover-open"); if (b && e.target !== b) b.hidePopover(); };
+document.addEventListener("scroll", closeBubble, true);
+window.addEventListener("resize", closeBubble);
+const pageHead = (title, text, ...rest) => h("div", {class: "pagehead"}, h("h2", null, title), info(title, text), ...rest);
+const APP_NAME = document.querySelector(".brand b").textContent;      // filled in by the server from branding.py
 function badge(text, cls, title) { return h("span", {class: "badge " + (cls || ""), title}, text); }
 function empty(text) { return h("div", {class: "empty"}, text); }
 function btn(text, onclick, cls) { return h("button", {class: "btn " + (cls || ""), onclick, type: "button"}, text); }
@@ -305,7 +324,7 @@ views.roster = async alive => {
   }
   current.onIds = drawTable;
   drawTable();
-  view.append(h("h2", null, "Roster"), h("div", {class: "lead"}, "Who appears on the kiosk. Student IDs are only ever shown on these admin pages."), importCard, addCard, listCard);
+  view.append(pageHead("Roster", "Roster setup is completed in this view. Students can be added manually or imported as a replacement or update."), importCard, addCard, listCard);
 };
 
 // ------------------------------------------------------------- Activity log
@@ -349,7 +368,7 @@ views.activity = async alive => {
   });
   listCard.querySelector("header").append(exportBtn);
   listCard.append(body, pager);
-  view.append(h("h2", null, "Pass Log"), h("div", {class: "lead"}, "Every trip: who, when the pass went out, and when it came back"),
+  view.append(pageHead("Pass Log", "To see specific by-period trends or aggregate data see PASS DATA under ANALYTICS."),
     await filterBar(fAct, load, {search: true}), listCard);
   current.onIds = draw;
   await load();
@@ -376,14 +395,21 @@ views.bank = async alive => {
     settingsBody.replaceChildren(
       h("div", {class: "row", style: "margin-bottom:16px"},
         h("div", {class: "seg"}, [["off", "Off"], ["on", "On"]].map(([v, t]) => h("button", {type: "button", class: (on ? "on" : "off") === v ? "on" : "", onclick: () => save("bank_enabled", v)}, t))),
-        h("div", {class: "help grow"}, on ? "Pass limits are being enforced for tap and scan." : "Off: nothing below is enforced. Students can take any number of passes and lateness is not counted.")),
+        h("div", {class: "help grow"}, on ? "Pass limits are being enforced for tap and scan." : "Pass limits are not being enforced for tap or scan.")),
       h("div", {class: "row", style: "align-items:flex-start"},
         num("Passes per student", "bank_size", 1, 99, "What every student gets when banks refill."),
         num("Grace (seconds)", "late_grace", 0, 600, "Seconds past the pass length that still count as on time."),
         num("Free late warnings", "late_warnings", 0, 10, "Late returns per refill period that only get a warning."),
-        num("Passes taken per late return", "late_debit", 0, 10, "Taken for each late return after the warnings.")),
-      h("div", {class: "help", style: "margin-top:14px"}, `Every trip costs 1 pass. The first ${st.late_warnings} late return${st.late_warnings === "1" ? "" : "s"} in a refill period only show a warning on the kiosk; after that each late return also costs ${st.late_debit} pass${st.late_debit === "1" ? "" : "es"}. Passes never go below zero. A student with no passes, or on hold, is told to see you. A teacher's "Mark returned" is never counted as late.`));
+        num("Passes taken per late return", "late_debit", 0, 10, "Taken for each late return after the warnings.")));
   }
+
+  // The number of warnings is a setting, so the sentence follows it.
+  const rulesText = () => {
+    const n = +d.settings.late_warnings;
+    const late = n === 0 ? "Late returns may have a penalty."
+      : `The first ${n === 1 ? "late return" : `${n} late returns`} in a refill period will only show a warning on the kiosk. Subsequent late returns may have a penalty.`;
+    return `Every trip costs 1 pass. ${late} Pass counts will never go below zero. A student who scans the kiosk with no passes or is currently marked "On hold" is told to see you. A teacher's "Mark returned" is never counted as late.`;
+  };
 
   // ---- grading periods
   const periodsBody = h("div");
@@ -398,8 +424,7 @@ views.bank = async alive => {
       h("div", {class: "body"}, h("div", {class: "row"}, nameIn, startIn, h("span", {class: "help"}, "to"), endIn,
         btn("Add period", () => act(async () => { await api("/api/admin/bank/periods", {method: "POST", body: {name: nameIn.value, start: startIn.value, end: endIn.value}}); nameIn.value = startIn.value = endIn.value = ""; }, "Grading period added"), "primary"),
         h("div", {class: "grow"}),
-        btn("Refill all banks now", () => { if (confirm(`Give every student ${d.settings.bank_size} passes and clear their late counts? Holds stay.`)) act(async () => { const r = await api("/api/admin/bank/refill", {method: "POST"}); flash(`Refilled ${r.students} students`); }); }, "danger")),
-        h("div", {class: "help", style: "margin-top:10px"}, "Banks refill automatically the day a period begins. Passes do not carry over. Adding the period that is already in progress does not refill anyone; use the button for that.")));
+        btn("Refill all banks now", () => { if (confirm(`Give every student ${d.settings.bank_size} passes and clear their late counts? Holds stay.`)) act(async () => { const r = await api("/api/admin/bank/refill", {method: "POST"}); flash(`Refilled ${r.students} students`); }); }, "danger"))));
   }
 
   // ---- students
@@ -443,9 +468,9 @@ views.bank = async alive => {
   const exp = btn("Export CSV", async () => { try { await download("/api/admin/bank.csv", "pass-bank.csv"); } catch (e) { flash(errText(e), true); } });
   const studentsCard = card("Students", search, psel, ssel, exp);
   studentsCard.append(listBody);
-  const settingsCard = card("Rules"); settingsCard.append(settingsBody);
-  const periodsCard = card("Grading periods"); periodsCard.append(periodsBody);
-  view.append(h("h2", null, "Pass Bank"), h("div", {class: "lead"}, "How many passes each student has, who is on hold, and what late returns cost"), msg, settingsCard, periodsCard, histBox, studentsCard);
+  const settingsCard = card(["Rules", ...info("Rules", rulesText)]); settingsCard.append(settingsBody);
+  const periodsCard = card(["Grading periods", ...info("Grading periods", "Grading Periods are synonymous with pass refill periods. Following the grading period structure is a solid procedural choice. With no grading periods, pass refills will need to be completed manually. If you decide to have a set number of passes per year, define that number under RULES in PASS BANK.")]); periodsCard.append(periodsBody);
+  view.append(pageHead("Pass Bank", "How many passes each student has, who has a restroom hold, and the penalty for late returns."), msg, settingsCard, periodsCard, histBox, studentsCard);
   current.onIds = drawStudents;
   drawSettings(); drawPeriods(); drawStudents();
 };
@@ -559,7 +584,7 @@ views.data = async alive => {
   const sIn = h("input", {type: "search", placeholder: "Search student", "aria-label": "Search student", oninput: e => { sq = e.target.value.toLowerCase(); if (d) drawStudents(); }});
   studentsCard.querySelector("header").append(sIn, exp);
   studentsCard.append(studentsBody);
-  view.append(h("h2", null, "Pass Data"), h("div", {class: "lead"}, "Counts, durations and trends for the selected dates"),
+  view.append(pageHead("Pass Data", "This view shows counts, duration, and trends for the selected dates and class periods."),
     await filterBar(fData, load), tiles, note, charts, h("div", {style: "height:22px"}), studentsCard);
   current.onIds = () => { if (d) drawStudents(); };
   await load();
@@ -792,7 +817,7 @@ views.settings = async alive => {
       ["hide", "Hide", "For the real classroom. The server also refuses simulator requests"],
       ["show", "Show", "For testing. Adds Take pass and Return pass buttons, and a box to type an ID"]]),
     sensor);
-  view.append(h("h2", null, "Settings"), h("div", {class: "lead"}, "Click a section to open it. Changes save right away and apply to the kiosk and hallway display."),
+  view.append(pageHead("Settings", "Click a section to open it. Changes save immediately and propagate to the kiosk and hallway display."),
     procedures, rules, praise, interaction, buffer, passLength, bottomBar, theme, countdown, testing,
     section("Admin Password", () => "Change the password", passwordCard()),
     section("This Computer", () => "Shut down or restart", computerCard(alive)), msg);
