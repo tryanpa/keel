@@ -66,7 +66,7 @@ views.attendance = async alive => {
   view.append(pageHead("Attendance", `The ATTENDANCE record is intended as a memory aid and is not a replacement for the official classroom roll. If your school supports attendance sync with ${APP_NAME}, that will be set up at deployment.`, sub),
     h("div", {class: "filters"}, older, dateIn, newer, pSel, sSel, qIn), counts, list);
   current.onIds = () => { if (d) draw(); };
-  current.onState = s => { const k = JSON.stringify([s.attendance_version, s.class, s.roster]); if (key !== null && k !== key && !fAtt.date) load(); key = k; };
+  current.onState = s => { const k = JSON.stringify([s.attendance_version, s.class, s.roster_version]); if (key !== null && k !== key && !fAtt.date) load(); key = k; };
   current.timer = setInterval(() => { if (!fAtt.date) load(); }, 30000);
   await load();
 };

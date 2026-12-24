@@ -24,6 +24,10 @@ class AuthError(Exception):
         self.status = status
 
 
+def is_this_computer(address: str) -> bool:
+    return address in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+
 def problem_with(password: str) -> str:
     """Why this can't be the password, or an empty string when it can."""
     if len(password) < MIN_LENGTH:
@@ -135,7 +139,7 @@ class Auth:
             return ""
         if self.pin:
             return "pin"
-        return "here" if address in ("127.0.0.1", "::1", "::ffff:127.0.0.1") else "elsewhere"
+        return "here" if is_this_computer(address) else "elsewhere"
 
     def setup(self, password: str, pin: str, address: str) -> str:
         with self._lock:

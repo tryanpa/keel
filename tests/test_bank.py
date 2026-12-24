@@ -14,8 +14,7 @@ def make(bank=True, scan=True):
     s = PassState({}, 420, clock=lambda: t[0], log=log)
     s.bank = Bank(log)
     s.set_roster(ROSTER)
-    if scan:
-        s.set_setting("identify", "scan")
+    s.set_setting("identify", "scan" if scan else "tap")
     if bank:
         s.set_setting("bank_enabled", "on")
         s.set_setting("bank_size", "5")

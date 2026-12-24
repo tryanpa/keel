@@ -56,7 +56,22 @@ network. Don't reuse one from your other accounts.
 Attendance follows the same rules. Rosters carry a student ID, but IDs are **never** sent to the kiosk or the hallway display; only
 the password-protected admin endpoints return them. In the admin pages IDs are masked
 (`••••567`) until you tick **Show student IDs**. Real student data lives in `data/` (git-ignored):
-`roster.json`, `schedules.json`, `settings.json`, `password.json` and `records.db` (check-ins, pass trips, pass bank and detentions). Don't commit that folder.
+`roster.json`, `schedules.json`, `settings.json`, `password.json`, `kiosks.json` and `records.db` (check-ins, pass trips, pass bank and detentions). Don't commit that folder.
+
+### Student names and paired kiosks
+
+- **Scanning ID cards (the default):** the class lists are never sent to the kiosk or the hallway display. There is nothing to set up.
+- **Tapping names:** off until you turn it on in **Settings → Student Interaction**. The kiosk then has to show the names, so Keel sends them
+  only to kiosks you have paired. Any other device that opens the kiosk page sees a request for a code, and no names.
+- **To pair a kiosk:** press **Pair a kiosk** in that section and enter the six digits on the kiosk. A code pairs one kiosk, lasts five
+  minutes, and is thrown away after 20 wrong tries. The kiosk stays paired until you press **Unpair** there or its browser data is cleared.
+- **A kiosk on the computer that runs the server** needs no pairing when it opens the page as `http://localhost:8000/`, which is what the Pi
+  installer sets up.
+- **Still sent to every screen:** the names of students who are out or in line, because the kiosk and hallway display show them.
+
+Pairing doesn't stop a student at the kiosk from reading classmates' names or tapping someone else's, so scanning is the better choice where you
+have a scanner. The pages use plain `http`, so names on their way to a paired kiosk could still be read by someone monitoring the network.
+Paired kiosks are listed in `data/kiosks.json`, with only a hash of each one's key.
 
 ## Set up your room
 
@@ -155,12 +170,12 @@ Pass Data) and **Setup** (Roster, Bell Schedules, Pass Bank, Settings).
   time-of-day and per-period charts, and a sortable per-student table with a 12-week trend.
   Every chart has a **Table** view. Export per-student numbers to CSV.
 - **Settings**: one line per section, showing its current choice; click to open it. **Procedures** (attendance and hall pass, on or off),
-  **Attendance Rules**, **Streaks and Badges**, **Student Interaction** (tap names or scan ID cards), **Pass Buffer** (when passes are closed), **Pass Length**, **Bottom Bar**, **Theme**,
+  **Attendance Rules**, **Streaks and Badges**, **Student Interaction** (scan ID cards or tap names, and paired kiosks), **Pass Buffer** (when passes are closed), **Pass Length**, **Bottom Bar**, **Theme**,
   **Countdown Style**, **Sensor and Testing** (sensor or simulator, test controls, sensor test) and **This Computer** (shut down / restart). Applied live.
   Simulator on = the kiosk shows Take pass / Return pass buttons and the real sensor is ignored; off = the
   sensor controls the pass and the buttons disappear. Switching back to Sensor catches up with where the pass
   really is. A computer with no sensor configured can't turn the simulator off. When `CLASSROOM_GPIO_PIN` is set,
-  a fresh install starts on Sensor; otherwise it starts on Simulator. The page header shows "· Simulator" while it is on.
+  a fresh install starts on Sensor; otherwise it starts on Simulator. Both only matter while students tap names. The page header shows "· Simulator" while it is on.
 
 ### Roster CSV
 
@@ -188,9 +203,9 @@ Two students with the same name in one period are listed as `Name` and `Name (2)
 | `CLASSROOM_SECONDS` | starting trip length in seconds (default 420). A length chosen in admin Settings overrides it |
 | `CLASSROOM_GPIO_PIN` | BCM pin of the hall sensor (Raspberry Pi) |
 
-## Hall pass by ID card (instead of tapping names)
+## Hall pass by ID card
 
-Admin **Settings → Student Interaction → Scan ID card** replaces tap-a-name with scanning the student's ID card.
+Students scan their ID card for the pass unless you choose **Tap names** in **Settings → Student Interaction** (see [paired kiosks](#student-names-and-paired-kiosks)).
 No sensor or physical pass is used in this mode (the Pass input card is dimmed).
 
 How a trip goes:

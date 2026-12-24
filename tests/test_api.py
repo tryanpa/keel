@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from classroom.app import create_app
 from classroom.db import TripLog
 from classroom.state import PassState
-from conftest import teacher
+from conftest import pair, teacher
 
 ROSTER = {"1": [{"name": "Ava Johnson", "id": "1234567"}, {"name": "Ben Carter", "id": "7654321"}]}
 
@@ -17,7 +17,7 @@ def env(tmp_path):
         state = PassState({})
         state.set_roster(ROSTER)
         paths = dict(settings_path=tmp_path / "s.json", log=TripLog(), roster_path=tmp_path / "r.json")
-        return (teacher(state, **paths) if signed_in else TestClient(create_app(state, **paths))), state, paths
+        return (pair(teacher(state, **paths)) if signed_in else TestClient(create_app(state, **paths))), state, paths
     return make
 
 
@@ -109,7 +109,8 @@ def test_import_preview_then_apply_and_persist(env):
     c.post("/api/admin/roster/import", json=dict(body, preview=False))
     assert state.roster == {"1": ["Zoe Park"], "2": ["Yan Wu"]}
     assert json.loads(p["roster_path"].read_text())["2"] == [{"name": "Yan Wu", "id": "8"}]
-    assert c.get("/api/state").json()["roster"] == {"1": ["Zoe Park"], "2": ["Yan Wu"]}
+    with c.websocket_connect("/ws?role=kiosk") as ws:
+        assert ws.receive_json()["roster"] == {"1": ["Zoe Park"], "2": ["Yan Wu"]}
 
 
 def test_import_merge_and_errors_and_queue_cleanup(env):

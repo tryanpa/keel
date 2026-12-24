@@ -16,7 +16,7 @@ CHOICES = {
     "bar_style": BAR_STYLES,
     "simulator": ON_OFF,                          # pass input: simulator buttons instead of the sensor (tap mode)
     "test_controls": ("show", "hide"),            # show the simulator / type-an-ID test controls (hide = also refused by the server)
-    "identify": ("tap", "scan"),                  # how students identify themselves at the kiosk
+    "identify": ("scan", "tap"),                  # how students ask for the pass. tap shows names, so a kiosk must be paired (see kiosks.py)
     "scan_strict": ON_OFF,                        # kiosk ignores IDs typed by hand (scanners type very fast)
     "call_timeout": ("0", "30", "60", "120", "300"),   # seconds a called student has to scan; 0 = never skip
     "max_trip_minutes": ("10", "15", "30", "60"),      # a trip with no return scan is closed after this long
@@ -44,7 +44,7 @@ RANGES = {"bank_size": (1, 99),       # passes each student gets when banks refi
           "on_time_minutes": (0, 30),        # whole minutes after the bell that still count as on time
           "tardy_absent_percent": (1, 100),  # after this share of the class, a late arrival is "tardy-absent"
           "class_goal": (0, 100)}            # percent on time this week, on the hallway display; 0 = no goal
-DEFAULTS = {"bar_style": "thick", "simulator": "on", "test_controls": "show", "identify": "tap", "scan_strict": "on",
+DEFAULTS = {"bar_style": "thick", "simulator": "on", "test_controls": "show", "identify": "scan", "scan_strict": "on",
             "call_timeout": "60", "max_trip_minutes": "30",
             "bank_enabled": "off", "passes_suspended": "off", "bank_size": "8", "late_grace": "30", "late_warnings": "1", "late_debit": "1",
             "attendance": "on", "hall_pass": "on", "detention": "off", "theme": "standard",
@@ -68,7 +68,7 @@ class Trip:
 
 @dataclass
 class PassState:
-    roster: Dict[str, List[str]]  # period -> names. Public: the kiosk shows these.
+    roster: Dict[str, List[str]]  # period -> names. Only a kiosk that needs them is sent these (see snapshot).
     duration: int = DEFAULT_DURATION
     clock: Callable[[], float] = time.time
     queue: List[Student] = field(default_factory=list)
@@ -95,6 +95,7 @@ class PassState:
     last_praise: Optional[dict] = None
     praise_notice: Optional[dict] = None   # kiosk-only popup when the sensor (not a scan) ended the trip
     _praise_n: int = 0
+    roster_version: int = 0     # lets the admin pages notice a new roster without being sent the names
 
     def __post_init__(self) -> None:
         self.settings.setdefault("pass_seconds", str(self.duration))
@@ -104,6 +105,7 @@ class PassState:
         """Replace the roster ({period: [{name, id}]}); drop queued students who are gone."""
         self.roster = {p: [s["name"] for s in students] for p, students in full.items()}
         self.ids = {(p, s["name"]): s["id"] for p, students in full.items() for s in students}
+        self.roster_version += 1
         self.by_id = {}
         for (p, n), sid in self.ids.items():
             if sid:
@@ -176,6 +178,11 @@ class PassState:
     @property
     def scan_mode(self) -> bool:
         return self.settings.get("identify") == "scan"
+
+    @property
+    def tapping(self) -> bool:
+        """Students tap their name for the pass, so a kiosk has to show the names."""
+        return self.pass_on and not self.scan_mode
 
     # -- queue -------------------------------------------------------------
     def join(self, period: str, name: str, method: str = "tap") -> bool:
@@ -439,9 +446,11 @@ class PassState:
             changed = True
         return changed
 
-    def snapshot(self, kiosk: bool = False) -> dict:
+    def snapshot(self, kiosk: bool = False, names: bool = False) -> dict:
         """Public state for the kiosk and hallway display. Must never contain student IDs.
-        The late-return and streak popups are only included for the kiosk (kiosk=True), never for the hallway display."""
+        The late-return and streak popups are only included for the kiosk (kiosk=True), never for the hallway display.
+        The class lists are only included with names=True, and then only while students tap names. Who is out or in line is
+        always there, because every screen shows it."""
         person = lambda s: {"period": s[0], "student": s[1]}
         timeout = int(self.settings["call_timeout"])
         called, closed = None, self.window() if self.pass_on else None
@@ -454,7 +463,8 @@ class PassState:
             "out": (dict(person(self.out.student), started_at=self.out.started_at)
                     if self.out else None),
             "queue": [person(s) for s in self.queue],
-            "roster": self.roster,
+            "roster": self.roster if names and self.tapping else None,
+            "roster_version": self.roster_version,
             "settings": dict(self.settings),
             "sensor": self.sensor_configured,
             "called": called,

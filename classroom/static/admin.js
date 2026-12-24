@@ -638,6 +638,44 @@ function passwordCard() {
     current.el, next.el, h("div", {class: "help"}, PASSWORD_HINT), again.el, showPasswords(...all), h("div", null, save), msg);
 }
 
+// The kiosks allowed to show names. sync() runs with every state update; the list is only fetched while it is on show.
+function kiosksCard(alive) {
+  const codeBox = h("div"), list = h("div"), problem = h("div", {class: "errbox", hidden: true, role: "alert"});
+  let data = null, fetched = 0, offset = 0;
+  const pairBtn = btn("Pair a kiosk", () => newCode(), "sm primary");
+  const c = subBlock(["Paired kiosks", ...info("paired kiosks", "Student names are sent only to paired kiosks. Select PAIR A KIOSK, then enter the code on the kiosk. Each code pairs one kiosk and expires after five minutes. "
+    + "A kiosk remains paired until it is unpaired here or its browser data is cleared. A kiosk opened as localhost on the computer that runs the server does not require pairing.")], pairBtn);
+  c.append(problem, codeBox, list);
+  const attempt = async fn => { try { await fn(); problem.hidden = true; } catch (e) { problem.textContent = errText(e); problem.hidden = false; } };
+  const newCode = () => attempt(async () => { await api("/api/admin/kiosks/code", {method: "POST"}); await load(); });
+  async function load() {
+    fetched = Date.now();
+    const had = data && data.code, before = data ? data.kiosks.length : 0;
+    const d = await api("/api/admin/kiosks");
+    if (!alive()) return;
+    data = d; offset = d.now - Date.now() / 1000;
+    if (had && !d.code && d.kiosks.length > before) codeBox.replaceChildren(h("div", {class: "okbox", style: "margin-bottom:14px"}, "Kiosk paired."));
+    else drawCode();
+    list.replaceChildren(d.kiosks.length ? h("div", {class: "scroll"}, table([{label: "Kiosk"}, {label: "Paired"}, {label: "Address"}, {label: ""}, {label: ""}],
+      d.kiosks.map(k => h("tr", null, h("td", {class: "name"}, `Kiosk ${k.id}`), h("td", {class: "mono"}, dstr(k.paired_at)), h("td", {class: "mono"}, k.address),
+        h("td", null, k.connected ? badge("Connected", "ok") : badge("Not connected", "")),
+        h("td", {class: "num"}, btn("Unpair", () => {
+          if (confirm(`Unpair Kiosk ${k.id}? It will stop showing student names.`)) attempt(async () => { await api(`/api/admin/kiosks/${k.id}`, {method: "DELETE"}); await load(); });
+        }, "sm danger")))))) : empty("No kiosks are paired."));
+  }
+  function drawCode() {
+    const left = data && data.code ? data.code.expires_at - (Date.now() / 1000 + offset) : 0;
+    if (left > 0) codeBox.replaceChildren(h("div", {class: "paircode"}, h("b", null, data.code.code.slice(0, 3) + " " + data.code.code.slice(3)),
+      h("div", {class: "help"}, `Enter this code on the kiosk. It expires in ${mmss(left)}.`)));
+    else if (codeBox.querySelector(".paircode")) codeBox.replaceChildren(h("div", {class: "help"}, "The code is no longer valid. Select PAIR A KIOSK for a new one."));
+  }
+  return {el: c, newCode, sync() {
+    if (c.hidden || !(c.closest("details") || {}).open) return;
+    if (data && data.code) drawCode();
+    if (Date.now() - fetched > 2000) attempt(load);
+  }};
+}
+
 // Live readings from the real sensor, for tuning the pass and holder. Polls while the page is open.
 function sensorCard(alive) {
   const status = h("div", {class: "sensor-status none"}, "Waiting…"), note = h("div", {class: "help", style: "margin:-6px 0 14px"});
@@ -697,12 +735,12 @@ views.settings = async alive => {
     return el;
   }
   // A choice between options. options: [key, title, subtitle, preview?]
-  function group(title, field, options, extra) {
+  function group(title, field, options, extra, saved) {
     const opts = h("div", {class: "opts", role: "radiogroup", "aria-label": title}), c = title ? subBlock(title) : h("div");
     options.forEach(([v, t, sub, prev]) => {
       const choose = async () => {
         if (el.classList.contains("disabled")) return;
-        try { await api("/api/admin/settings", {method: "PUT", body: {[field]: v}}); note("Saved", "okbox"); }
+        try { await api("/api/admin/settings", {method: "PUT", body: {[field]: v}}); note("Saved", "okbox"); if (saved) saved(v); }
         catch (e) { note(errText(e), "errbox"); }
       };
       // A div (not a button): buttons don't lay out their contents reliably in every browser.
@@ -768,10 +806,12 @@ views.settings = async alive => {
     selectRow("Close a trip with no return scan after", "max_trip_minutes", [["10", "10 minutes"], ["15", "15 minutes"], ["30", "30 minutes"], ["60", "1 hour"]],
       "Keeps the pass from being stuck out if a student forgets to scan back. The trip is kept in the log as \"No return logged\"."));
   const askFor = group("How students ask for the pass", "identify", [
-    ["tap", "Tap names", "Tap a class period, then a name. The physical pass (or simulator) starts the timer"],
-    ["scan", "Scan ID card", "Scan to join the line, start the trip and end it. No sensor or physical pass is needed"]]);
+    ["scan", "Scan ID card (recommended)", "Scan to join the line, start the trip and end it. No sensor or physical pass is needed"],
+    ["tap", "Tap names", "Tap a class period, then a name. The physical pass (or simulator) starts the timer. Anyone at the kiosk can see the names of classmates and select a name that is not their own"]],
+    null, async v => { if (v === "tap" && !(await api("/api/admin/kiosks")).kiosks.length) kiosks.newCode(); });
+  const kiosks = kiosksCard(alive);
   const interaction = section("Student Interaction", (c, s) => (passOn(s) ? (c.identify === "scan" ? "Scan ID card for the pass" : "Tap names for the pass") + " · " : "") + `Typed IDs ${c.scan_strict === "on" ? "ignored" : "accepted"}`,
-    askFor, scanRows,
+    askFor, kiosks.el, scanRows,
     selectRow("Typed IDs", "scan_strict", [["on", "Ignore IDs typed by hand (recommended)"], ["off", "Accept typed IDs"]],
       "A scanner types a whole ID in a fraction of a second. With this on, the kiosk refuses anything typed at human speed."));
   const praise = section("Streaks and Badges", c => c.acknowledge === "on" ? "On" + (+c.class_goal && c.attendance === "on" ? ` · Class goal ${c.class_goal}% on time` : "") : "Off",
@@ -827,7 +867,7 @@ views.settings = async alive => {
     const scanning = s.settings.identify === "scan";
     rules.hidden = !attendanceOn(s);
     [buffer, passLength, countdown, askFor, passInput, sensor].forEach(c => { c.hidden = !passOn(s); });
-    scanRows.hidden = !scanning || !passOn(s); passInput.classList.toggle("dim", scanning);
+    scanRows.hidden = !scanning || !passOn(s); kiosks.el.hidden = scanning || !passOn(s); kiosks.sync(); passInput.classList.toggle("dim", scanning);
     simNote.textContent = scanning ? "Not used while students scan ID cards: the scans replace the pass." : s.settings.simulator === "on" && s.settings.test_controls === "hide" ? "The simulator is on, but its buttons are hidden, so nothing can take the pass until you show the test controls." : s.sensor ? "While the simulator is on, the real sensor is ignored. Switching back to Sensor takes over from wherever the pass is."
       : "No sensor is set up on this computer (start with CLASSROOM_GPIO_PIN), so the simulator is the only way to control the pass.";
   };

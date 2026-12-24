@@ -30,7 +30,7 @@ async function quietGet(path) {
   return r.json();
 }
 async function refreshToday(s) {
-  const key = JSON.stringify([s.attendance_version, s.class, s.roster, s.out && s.out.started_at, s.settings.attendance, s.settings.hall_pass, s.settings.on_time_minutes, s.settings.acknowledge, isoDay(new Date())]);
+  const key = JSON.stringify([s.attendance_version, s.class, s.roster_version, s.out && s.out.started_at, s.settings.attendance, s.settings.hall_pass, s.settings.on_time_minutes, s.settings.acknowledge, isoDay(new Date())]);
   if (today.busy || Date.now() < today.retry || (key === today.key && Date.now() < today.next)) return;
   today.busy = true; today.next = Date.now() + 30000;      // at once when something changed, otherwise every 30 seconds
   try {

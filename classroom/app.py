@@ -8,7 +8,7 @@ from html import escape
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -24,6 +24,8 @@ from .bank import Bank
 from . import roster as rosterlib
 from . import stats
 from .db import TripLog, open_records
+from .kiosks import Kiosks
+from .kiosks_api import is_own_screen, kiosk_routes, kiosk_token, remember_kiosk
 from .exports import csv_response as _csv_response, safe as _safe
 from .scanning import handle_scan
 from .schedule import Schedules
@@ -93,7 +95,8 @@ def scan_message(r: dict, window: Optional[dict] = None) -> str:
 
 def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] = None,
                log: Optional[TripLog] = None, roster_path: Optional[Path] = None,
-               schedules: Optional[Schedules] = None, auth: Optional[Auth] = None) -> FastAPI:
+               schedules: Optional[Schedules] = None, auth: Optional[Auth] = None,
+               kiosks: Optional[Kiosks] = None) -> FastAPI:
     owns_state = state is None
     if state is None:
         data = Path(os.environ.get("CLASSROOM_DATA", ROOT / "data"))
@@ -111,6 +114,8 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
         schedules = Schedules(schedule_path)
         # The PIN is only asked for once, to create the password on an install that still has one.
         auth = auth or Auth(data / "password.json", pin=os.environ.get("CLASSROOM_ADMIN_PIN", ""))
+        kiosks = kiosks or Kiosks(data / "kiosks.json")
+    kiosks = kiosks or Kiosks()
     auth = auth or Auth()     # no password yet: the admin pages stay locked
     if log is not None:
         state.log = log
@@ -137,19 +142,27 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
     app.state.attendance = attendance
     clients: dict = {}   # websocket -> "kiosk" or ""
 
-    def snapshot(kiosk: bool = False) -> dict:
+    def may_see_names(conn) -> bool:
+        """Is this request or websocket from a paired kiosk, or the server's own screen?"""
+        return is_own_screen(conn) or kiosks.find(kiosk_token(conn)) is not None
+
+    def snapshot(kiosk: bool = False, names: bool = False) -> dict:
         """What every screen gets. Public, so attendance adds only which class is meeting, a change counter and the class goal."""
-        s = state.snapshot(kiosk=kiosk)
+        s = state.snapshot(kiosk=kiosk, names=names)
         cls = attendance.meeting() if attendance and attendance.on else None
         s["class"] = {"period": cls.period, "name": cls.label, "start": cls.start.timestamp(), "end": cls.end.timestamp()} if cls else None
         s["attendance_version"] = attendance.version if attendance else 0
         s["class_goal"] = ack.class_goal() if ack else None
         return s
 
+    def screen(ws: WebSocket, role: str) -> dict:
+        """What this screen gets. Pairing is checked every time, so unpairing takes effect at once."""
+        return snapshot(kiosk=role == "kiosk", names=role == "kiosk" and may_see_names(ws))
+
     async def broadcast() -> None:
         for ws, role in list(clients.items()):
             try:
-                await ws.send_json(snapshot(kiosk=(role == "kiosk")))
+                await ws.send_json(screen(ws, role))
             except Exception:
                 clients.pop(ws, None)
 
@@ -204,10 +217,16 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
     def get_state():
         return snapshot()
 
+    def need_pairing(request: Request) -> None:
+        """Otherwise any device could test names against the roster, or fill the line."""
+        if not may_see_names(request):
+            raise HTTPException(403, "This kiosk is not paired. Please see your teacher.")
+
     @app.post("/api/queue")
-    async def join(who: Who):
+    async def join(who: Who, request: Request):
         if state.scan_mode:
             raise HTTPException(403, "Students scan their ID card to join the queue")
+        need_pairing(request)
         reason = state.blocked_reason((who.period, who.student))
         if reason:
             message = block_message(who.student, reason, state.window())
@@ -218,9 +237,10 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
         return snapshot()
 
     @app.delete("/api/queue/{period}/{student}")
-    async def leave(period: str, student: str):
+    async def leave(period: str, student: str, request: Request):
         if state.scan_mode:
             raise HTTPException(403, "Ask your teacher to remove you from the queue")
+        need_pairing(request)
         if not state.leave(period, student):
             raise HTTPException(404, "Not in queue")
         await broadcast()
@@ -255,7 +275,7 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
     async def ws(socket: WebSocket):
         await socket.accept()
         clients[socket] = "kiosk" if socket.query_params.get("role") == "kiosk" else ""
-        await socket.send_json(snapshot(kiosk=(clients[socket] == "kiosk")))
+        await socket.send_json(screen(socket, clients[socket]))
         try:
             while True:
                 await socket.receive_text()
@@ -628,6 +648,8 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
     if attendance is not None:
         attendance_routes(admin, attendance, known, broadcast)
         acknowledge_routes(app, admin, ack, state, known)
+    kiosk_routes(app, admin, kiosks,
+                 lambda: {kiosks.find(kiosk_token(ws)) for ws, role in list(clients.items()) if role == "kiosk"} - {None}, broadcast)
     app.include_router(admin)
 
     def page(name: str) -> HTMLResponse:
@@ -637,15 +659,21 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
                       lambda m: f'{m[1]}{m[2]}?v={int((STATIC / m[2]).stat().st_mtime)}"', html)
         return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
+    def kiosk_page(request: Request) -> HTMLResponse:
+        response, token = page("kiosk.html"), kiosk_token(request)
+        if kiosks.find(token) is not None:
+            remember_kiosk(request, response, token)      # renews it, so a kiosk in use never has to be paired again
+        return response
+
     @app.get("/", include_in_schema=False)
-    def index():
-        return page("kiosk.html")
+    def index(request: Request):
+        return kiosk_page(request)
 
     @app.get("/{name}.html", include_in_schema=False)
-    def html_page(name: str):
+    def html_page(name: str, request: Request):
         if name not in PAGES:
             raise HTTPException(404, "No such page")
-        return page(f"{name}.html")
+        return kiosk_page(request) if name == "kiosk" else page(f"{name}.html")
 
     # The addresses CATSv3 used, so old bookmarks keep working.
     @app.get("/kiosk", include_in_schema=False)

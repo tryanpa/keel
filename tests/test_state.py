@@ -4,6 +4,7 @@ from classroom.state import PassState
 def make():
     t = [1000.0]
     s = PassState({"1": ["A", "B"], "2": ["A", "C"]}, 420, clock=lambda: t[0])
+    s.set_setting("identify", "tap")
     return s, t
 
 
