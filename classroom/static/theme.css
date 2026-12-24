@@ -1,5 +1,5 @@
 /* Shared design language. Every colour is a token here; a theme is a block that gives the tokens other values. */
-@import url("https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Lobster&family=Montserrat:wght@500;700;800;900&family=Space+Mono:wght@400;700&display=swap");
+@import url("fonts.css");
 :root{
  --bg:#1a1a1a;--panel:#222;--panel2:#2a2a2a;--border:#333;--text:#f0f0f0;--muted:#777;
  --green:#22b05a;--green-bg:#1c2e24;--red:#c0392b;--red-bg:#3a2220;--amber:#d4860f;--amber-bg:#3a2f1a;--blue:#4596d6;--blue-bg:#1d2b38;
