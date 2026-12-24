@@ -420,7 +420,7 @@ views.bank = async alive => {
         h("td", {class: "name"}, p.name), h("td", {class: "mono"}, p.start), h("td", {class: "mono"}, p.end),
         h("td", null, p.status === "current" ? badge("Current", "ok") : p.status === "past" ? badge("Past", "") : badge("Upcoming", "warn")),
         h("td", {class: "num"}, btn("Remove", () => { if (confirm(`Remove ${p.name}?`)) act(() => api(`/api/admin/bank/periods/${p.id}`, {method: "DELETE"})); }, "sm danger")))))
-        : h("div", {class: "empty"}, "No grading periods yet. Add one and the banks refill by themselves when it starts."),
+        : h("div", {class: "empty"}, "No grading periods yet."),
       h("div", {class: "body"}, h("div", {class: "row"}, nameIn, startIn, h("span", {class: "help"}, "to"), endIn,
         btn("Add period", () => act(async () => { await api("/api/admin/bank/periods", {method: "POST", body: {name: nameIn.value, start: startIn.value, end: endIn.value}}); nameIn.value = startIn.value = endIn.value = ""; }, "Grading period added"), "primary"),
         h("div", {class: "grow"}),

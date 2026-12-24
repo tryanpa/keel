@@ -123,6 +123,8 @@ table.t{width:100%;border-collapse:collapse}
 .btn.stop:hover:not(:disabled){border-color:#fff}
 
 /* attendance and bell schedules */
+.counts{display:flex;flex-wrap:wrap;gap:6px 28px;margin-bottom:20px;font-size:.88rem;font-weight:700;color:var(--ink2)}
+.counts b{font-family:var(--mono);font-size:1.15rem}.counts small{color:var(--muted);font-weight:600}
 .badge.tardy{background:var(--amber-bg);color:var(--amber)}
 .names{display:flex;flex-wrap:wrap;gap:8px}.names .badge{font-size:.8rem;letter-spacing:.02em;text-transform:none;padding:7px 12px}
 .days{display:flex;flex-wrap:wrap;gap:6px}
