@@ -34,9 +34,10 @@ fi
 IP="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || true)"
 HOST="${IP:-localhost}"
 echo
-echo "  Kiosk:    http://$HOST:$PORT/"
-echo "  Display:  http://$HOST:$PORT/display.html"
-echo "  Admin:    http://$HOST:$PORT/admin.html"
+echo "  Kiosk:      http://$HOST:$PORT/"
+echo "  Display:    http://$HOST:$PORT/display.html"
+echo "  Classboard: http://$HOST:$PORT/classboard.html"
+echo "  Admin:      http://$HOST:$PORT/admin.html"
 if [ ! -f "${CLASSROOM_DATA:-data}/password.json" ]; then
   if [ -n "$CLASSROOM_ADMIN_PIN" ]; then echo "  (New: the Admin page will ask for your PIN once, then have you choose a password)"
   else echo "  (No admin password yet: open http://localhost:$PORT/admin.html on this computer to create it)"; fi

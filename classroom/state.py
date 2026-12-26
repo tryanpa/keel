@@ -28,6 +28,7 @@ CHOICES = {
     "checkout": ON_OFF,                           # procedure module: students borrow resources
     "checkout_tap": ON_OFF,                       # the kiosk also asks "hall pass or borrow?" after an ID scan (needs a touch screen)
     "theme": ("standard", "memphis"),
+    "classboard_style": ("classic", "mission", "circuit", "pixels", "signal"),   # Memphis always shows classic
     "acknowledge": ON_OFF,                        # streaks, badges and the class goal
     "footer_time": ON_OFF,                        # views of the bar along the bottom of the admin pages
     "footer_attendance": ON_OFF,
@@ -52,7 +53,7 @@ RANGES = {"bank_size": (1, 99),       # passes each student gets when banks refi
 DEFAULTS = {"bar_style": "thick", "simulator": "on", "test_controls": "show", "identify": "scan", "scan_strict": "on",
             "call_timeout": "60", "max_trip_minutes": "30",
             "bank_enabled": "off", "passes_suspended": "off", "bank_size": "8", "late_grace": "30", "late_warnings": "1", "late_debit": "1",
-            "attendance": "on", "hall_pass": "on", "detention": "off", "theme": "standard",
+            "attendance": "on", "hall_pass": "on", "detention": "off", "theme": "standard", "classboard_style": "classic",
             "footer_time": "on", "footer_attendance": "on", "footer_day": "on", "footer_passes": "off", "footer_mention": "on", "footer_seconds": "10",
             "pass_block_first": "10", "pass_block_last": "10", "on_time_minutes": "2", "tardy_absent_percent": "50",
             "acknowledge": "on", "class_goal": "90",

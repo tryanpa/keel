@@ -51,7 +51,11 @@ def set_up(folder: Path, now: datetime, minutes: int) -> dict:
         settings.update({k: v for k, v in real.items() if k in ("theme", "acknowledge", "class_goal", "checkout_tap") or k.startswith("footer_")})
     except (OSError, ValueError):
         pass
-    for name, content in (("roster", roster), ("schedules", [day]), ("settings", settings)):
+    later = lambda days: (now + timedelta(days=days)).date().isoformat()
+    board = {"events": [{"date": later(0), "text": "Club sign-ups"}, {"date": later(2), "text": "Outline due"}, {"date": later(9), "text": "No school"}],
+             "posts": [{"title": "Bring your outline", "text": "One page, typed or by hand. We trade papers at the start of class."}],
+             "entry": ["Scan your ID", "Take your seat", "Start the warm-up"]}
+    for name, content in (("roster", roster), ("schedules", [day]), ("settings", settings), ("board", board)):
         (folder / f"{name}.json").write_text(json.dumps(content, indent=1), encoding="utf-8")
     return roster
 
@@ -184,7 +188,7 @@ def main() -> None:
           f"\n  Passes open {plural(buffer)} in and close {plural(buffer)} before the end.\n"
           f"\n  To see a student's streaks: press My streaks and badges on the kiosk, then type an ID from the Roster page."
           f"\n  To borrow something: type CALC-05 at the kiosk, then an ID. Type CALC-05 again to return it.\n"
-          f"\n  Teacher pages: {base}/admin.html   (password: {PASSWORD})\n  Kiosk:         {base}/\n  Press Ctrl+C to stop.\n", flush=True)
+          f"\n  Teacher pages: {base}/admin.html   (password: {PASSWORD})\n  Kiosk:         {base}/\n  Classboard:    {base}/classboard.html\n  Press Ctrl+C to stop.\n", flush=True)
     stop = threading.Event()
     if not args.no_students:
         threading.Thread(target=students, args=(f"http://127.0.0.1:{args.port}", roster, stop), daemon=True).start()
