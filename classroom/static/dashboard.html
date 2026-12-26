@@ -25,7 +25,8 @@
  .c{flex:1 1 0;min-width:0;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);border-radius:1.25rem;overflow:hidden}
  h2{flex:none;margin:0;padding:1.35rem 2.25rem;font:800 2.1rem/1.15 var(--show);color:var(--soft);border-bottom:1px solid var(--border)}
  /* --f shrinks a card's text until it fits (see fit) */
- .in{flex:1;min-height:0;overflow:hidden;margin:2rem 2.25rem;display:flex;flex-direction:column;gap:calc(1.3rem*var(--f,1));overflow-wrap:anywhere}
+ .in{flex:1;min-height:0;overflow:hidden;margin:2rem 2.25rem;display:flex;flex-direction:column;gap:calc(1.3rem*var(--f,1))}
+ .in.split{overflow-wrap:anywhere}      /* only when a word is too long even at the smallest size */
  .name{font:var(--big) calc(4.25rem*var(--f,1))/1.08 var(--show)}
  .huge{font:var(--big) calc(6.5rem*var(--f,1))/1.08 var(--show)}
  .count{font:700 calc(8rem*var(--f,1))/1 var(--num)}
@@ -79,7 +80,10 @@ function fill(id, key, build) {
   if (!build || drawn[id] === key) return;
   drawn[id] = key;
   box.replaceChildren(...build().filter(Boolean));
-  for (let f = 1; f >= .6; f -= .05) { box.style.setProperty("--f", f.toFixed(2)); if (box.scrollHeight <= box.clientHeight + 4) break; }
+  const wide = () => box.scrollWidth > box.clientWidth + 1;      // a word that doesn't fit on its line
+  box.classList.remove("split");
+  for (let f = 1; f >= .6; f -= .05) { box.style.setProperty("--f", f.toFixed(2)); if (!wide() && box.scrollHeight <= box.clientHeight + 4) break; }
+  box.classList.toggle("split", wide());
 }
 document.fonts.ready.then(() => { for (const k in drawn) delete drawn[k]; });      // measured again in the real fonts
 
