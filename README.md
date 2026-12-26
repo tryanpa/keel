@@ -32,11 +32,12 @@ come back. It starts with nine made-up weeks of history, so there are streaks an
 |---|---|
 | Kiosk (simulator buttons appear when the simulator is on) | `http://<host>:8000/` |
 | Hallway display | `http://<host>:8000/display.html` |
+| Classboard | `http://<host>:8000/classboard.html` |
 | Admin | `http://<host>:8000/admin.html` (CATSv3's `/dashboard` and `/admin` lead here too) |
 
 ## Admin password
 
-The admin pages show student records, so they always need a password. The kiosk and hallway display don't.
+The admin pages show student records, so they always need a password. The kiosk, hallway display and Classboard don't.
 
 - **First time:** open the Admin page **on the computer that runs the server** (`http://localhost:8000/admin.html`) and choose one. Other
   computers can't create the first password, so nobody else on the network can claim it. The Pi installer asks for it instead.
@@ -280,6 +281,26 @@ names and scanning IDs.
   the reason and balance), filters for low / none left / on hold, and a CSV export. **Live → Add a student by name → Start trip now**
   works even at zero passes (it still uses a pass if any are left) so you can always override.
 - **Banks follow the student ID** (or period + name when there is no ID), so they survive re-importing the roster.
+
+## Classboard
+
+`classboard.html` is for a TV or large panel the whole class can see. Open it on that screen and press F11 (full screen). It shows:
+
+- **The time left in class** and the day's bell schedule. Only periods in the schedule appear, so lunch is an open space.
+- **The hall pass**, with the same information as the hallway display, and the class goal.
+- **Coming up:** calendar items typed under **Admin → Classboard**. Past ones drop off by themselves.
+- **As you come in:** your entry steps. They replace the calendar from passing time until 5 minutes after the bell.
+- **Announcements:** also typed there, each with an optional last day. Several take turns, 15 seconds each.
+
+**Styles:** choose Classic, Mission control, Circuit board, Pixel blocks or Signal under **Admin → Classboard**. The Memphis theme always uses Classic.
+
+A card with nothing in it is left out and the others widen. The page needs no password, so don't type anything about a student.
+It does not sync with an outside calendar yet.
+
+**Website posts (optional, off by default):** under **Admin → Classboard**, type your class website's address and turn on *Display posts from a website*.
+Keel finds the site's feed (RSS or Atom; Blogger, WordPress and most others have one), reads it every 15 minutes and shows the newest 1 to 5 posts with your
+announcements. Only text is shown. The computer that runs Keel needs internet access for this: a browser on another computer can't pass the posts along,
+because websites don't let other pages read their feeds. If the connection drops, the last posts stay up.
 
 ## Raspberry Pi setup (kiosk + hallway display)
 
