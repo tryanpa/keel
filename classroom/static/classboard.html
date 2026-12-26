@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{APP_NAME}} Classboard</title>
+<link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="classboard.css">
+<header id="bar"><div class="logo"><b>{{APP_NAME}}</b>Classboard</div><div id="time"></div><div class="right"><span id="goal" hidden></span><span id="date"></span></div></header>
+<main id="stage">
+ <svg id="wires" aria-hidden="true"></svg>
+ <section id="hero"><div id="viz" aria-hidden="true"></div><h1><span id="what"></span><span id="big"></span><span id="unit"></span></h1></section>
+ <ol id="day" aria-label="Today's classes" hidden></ol>
+ <div id="cards">
+  <section class="c" id="pass" hidden><h2>Hall pass</h2><div class="in"></div></section>
+  <section class="c" id="coming" hidden><h2 id="comingTitle"></h2><div class="in"></div></section>
+  <section class="c" id="news" hidden><h2 id="newsTitle">Announcements</h2><div class="in"></div></section>
+ </div>
+</main>
+<div id="lost" hidden>Not connected</div>
+<script src="common.js"></script><script src="classboard-view.js"></script>

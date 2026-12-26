@@ -167,7 +167,7 @@ def main() -> None:
     print(f"\n  Practice day: {len(roster)} classes of {args.minutes} minutes. The first starts in 1 to 2 minutes."
           f"\n  Passes open {plural(buffer)} in and close {plural(buffer)} before the end.\n"
           f"\n  To see a student's streaks: press My streaks and badges on the kiosk, then type an ID from the Roster page.\n"
-          f"\n  Teacher pages: {base}/admin.html   (password: {PASSWORD})\n  Kiosk:         {base}/\n  Dashboard:     {base}/dashboard.html\n  Press Ctrl+C to stop.\n", flush=True)
+          f"\n  Teacher pages: {base}/admin.html   (password: {PASSWORD})\n  Kiosk:         {base}/\n  Classboard:    {base}/classboard.html\n  Press Ctrl+C to stop.\n", flush=True)
     stop = threading.Event()
     if not args.no_students:
         threading.Thread(target=students, args=(f"http://127.0.0.1:{args.port}", roster, stop), daemon=True).start()

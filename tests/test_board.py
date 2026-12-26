@@ -1,4 +1,4 @@
-"""The classroom dashboard: what the teacher types, and what the screen is sent."""
+"""The Classboard: what the teacher types, and what the screen is sent."""
 from datetime import date, datetime
 
 import pytest
@@ -24,12 +24,12 @@ def room(path=None):
     return teacher(state, log=TripLog(), schedules=Schedules(items=[DAY]), board=Board(path))
 
 
-def test_dashboard_shows_today_and_what_is_current(tmp_path):
+def test_classboard_shows_today_and_what_is_current(tmp_path):
     c = room(tmp_path / "board.json")
-    before = c.get("/api/state").json()["dashboard_version"]
+    before = c.get("/api/state").json()["classboard_version"]
     assert c.put("/api/admin/board", json=CONTENT).status_code == 200
-    assert c.get("/api/state").json()["dashboard_version"] > before
-    d = c.get("/api/dashboard").json()
+    assert c.get("/api/state").json()["classboard_version"] > before
+    d = c.get("/api/classboard").json()
     assert d["date"] == "2027-01-12"
     assert [e["text"] for e in d["events"]] == ["Club sign-ups", "Outline due"]
     assert d["posts"] == [{"title": "Bring your outline", "text": "One page."}]
@@ -39,18 +39,26 @@ def test_dashboard_shows_today_and_what_is_current(tmp_path):
     assert len(again.content["posts"]) == 2 and again.showing(date(2027, 1, 12))["posts"] == d["posts"]
 
 
-def test_dashboard_is_public_but_holds_no_student_and_only_the_teacher_can_change_it():
+def test_classboard_is_public_but_holds_no_student_and_only_the_teacher_can_change_it():
     c = room()
     c.cookies.clear()
-    r = c.get("/api/dashboard")
+    r = c.get("/api/classboard")
     assert r.status_code == 200 and "Ava" not in r.text and "1234567" not in r.text
-    assert c.get("/dashboard.html").status_code == 200
+    assert c.get("/classboard.html").status_code == 200
     assert c.put("/api/admin/board", json=CONTENT).status_code == 401
     assert c.get("/api/admin/board").status_code == 401
 
 
-def test_dashboard_works_with_nothing_set_up():
-    d = TestClient(create_app(PassState({}))).get("/api/dashboard").json()
+def test_style_is_a_setting_every_screen_is_told():
+    c = room()
+    assert c.get("/api/state").json()["settings"]["classboard_style"] == "classic"
+    assert c.put("/api/admin/settings", json={"classboard_style": "signal"}).status_code == 200
+    assert c.get("/api/state").json()["settings"]["classboard_style"] == "signal"
+    assert c.put("/api/admin/settings", json={"classboard_style": "disco"}).status_code == 422
+
+
+def test_classboard_works_with_nothing_set_up():
+    d = TestClient(create_app(PassState({}))).get("/api/classboard").json()
     assert d["classes"] == [] and d["events"] == [] and d["entry"]
 
 

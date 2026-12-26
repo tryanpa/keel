@@ -1,6 +1,6 @@
-"""What the teacher puts on the classroom dashboard: calendar items, announcements and the steps for coming in.
+"""What the teacher puts on the Classboard: calendar items, announcements and the steps for coming in.
 
-Kept in board.json. The whole class reads the dashboard, so nothing about a student belongs here.
+Kept in board.json. The whole class reads the Classboard, so nothing about a student belongs here.
 """
 import copy
 import json
@@ -28,18 +28,18 @@ def _date(value, what: str) -> str:
 
 
 def clean_board(data) -> dict:
-    """Check the dashboard's content and return it in standard form. Raises ValueError with a message for the teacher."""
+    """Check the Classboard's content and return it in standard form. Raises ValueError with a message for the teacher."""
     if not isinstance(data, dict):
-        raise ValueError("Expected the dashboard's content")
+        raise ValueError("Expected the Classboard's content")
     lists = {}
     for key, most in LIMITS.items():
         lists[key] = data.get(key) or []
         if not isinstance(lists[key], list):
-            raise ValueError("Expected the dashboard's content")
+            raise ValueError("Expected the Classboard's content")
         if len(lists[key]) > most:
             raise ValueError(f"That is too many. The most is {most}.")
     if not all(isinstance(x, dict) for x in lists["events"] + lists["posts"]):
-        raise ValueError("Expected the dashboard's content")
+        raise ValueError("Expected the Classboard's content")
     events, posts = [], []
     for e in lists["events"]:
         text = _text(e.get("text"), EVENT_LENGTH, "Calendar item")
