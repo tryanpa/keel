@@ -32,11 +32,12 @@ come back. It starts with nine made-up weeks of history, so there are streaks an
 |---|---|
 | Kiosk (simulator buttons appear when the simulator is on) | `http://<host>:8000/` |
 | Hallway display | `http://<host>:8000/display.html` |
+| Classroom dashboard | `http://<host>:8000/dashboard.html` |
 | Admin | `http://<host>:8000/admin.html` (CATSv3's `/dashboard` and `/admin` lead here too) |
 
 ## Admin password
 
-The admin pages show student records, so they always need a password. The kiosk and hallway display don't.
+The admin pages show student records, so they always need a password. The kiosk, hallway display and classroom dashboard don't.
 
 - **First time:** open the Admin page **on the computer that runs the server** (`http://localhost:8000/admin.html`) and choose one. Other
   computers can't create the first password, so nobody else on the network can claim it. The Pi installer asks for it instead.
@@ -280,6 +281,19 @@ names and scanning IDs.
   the reason and balance), filters for low / none left / on hold, and a CSV export. **Live → Add a student by name → Start trip now**
   works even at zero passes (it still uses a pass if any are left) so you can always override.
 - **Banks follow the student ID** (or period + name when there is no ID), so they survive re-importing the roster.
+
+## Classroom dashboard
+
+`dashboard.html` is for a TV or large panel the whole class can see. Open it on that screen and press F11 (full screen). It shows:
+
+- **The time left in class** and the day's bell schedule. Only periods in the schedule appear, so lunch is an open space.
+- **The hall pass**, with the same information as the hallway display, and the class goal.
+- **Coming up:** calendar items typed under **Admin → Dashboard**. Past ones drop off by themselves.
+- **As you come in:** your entry steps. They replace the calendar from passing time until 5 minutes after the bell.
+- **Announcements:** also typed there, each with an optional last day. Several take turns, 15 seconds each.
+
+A card with nothing in it is left out and the others widen. The page needs no password, so don't type anything about a student.
+It does not sync with an outside calendar or website yet.
 
 ## Raspberry Pi setup (kiosk + hallway display)
 

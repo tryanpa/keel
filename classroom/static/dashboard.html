@@ -1,0 +1,167 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{APP_NAME}} Dashboard</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+ /* Read from across a room, so everything grows with the screen: 1rem is 16px on a 1920 x 1080 picture. */
+ html{font-size:calc(min(100vw,177.78vh)/120)}
+ body{overflow:hidden;font-weight:700;--show:var(--head);--soft:var(--ink2);--num:var(--mono);--big:900}
+ header{flex:none;min-height:14.75rem;display:flex;align-items:center;justify-content:space-between;gap:2rem;padding:1.5rem 3.5rem;background:var(--panel);border-bottom:1px solid var(--border)}
+ header>div:first-child{min-width:0}
+ h1{margin:0;display:flex;flex-wrap:wrap;gap:0 2.25rem;font:var(--big) 5.75rem/1.05 var(--show)}
+ h1 span{color:var(--green)}
+ .sub{display:flex;align-items:baseline;gap:1.9rem;margin-top:.9rem;font-size:2.35rem;color:var(--soft);white-space:nowrap}
+ .sub b{font:400 3.25rem/1 "Lobster",cursive;text-transform:lowercase;color:var(--text)}
+ #goal.met{color:var(--green)}
+ #time{font:700 9.4rem/1 var(--num);white-space:nowrap}
+ #day{flex:none;position:relative;height:8rem;margin:2.75rem 3.5rem 0;padding:0;list-style:none}
+ #day li{position:absolute;top:0;bottom:0;padding:1.3rem .5rem 0 1.1rem;background:var(--panel);border:1px solid var(--border);border-radius:.75rem;overflow:hidden;white-space:nowrap}
+ #day b,#day span{display:block;overflow:hidden;text-overflow:ellipsis}
+ #day b{font:800 2.25rem/1.15 var(--show)}
+ #day span{font-size:2rem;line-height:1.3;color:var(--soft)}
+ #day .past{background:var(--panel2)}#day .past b{color:var(--soft)}
+ #day .on{background:var(--green);border-color:var(--green)}#day .on :is(b,span){color:var(--on-green)}
+ #day i{position:absolute;left:0;bottom:0;height:.7rem;background:var(--on-green)}
+ #cards{flex:1;min-height:0;display:flex;gap:2.25rem;padding:2.75rem 3.5rem 3.25rem}
+ .c{flex:1 1 0;min-width:0;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);border-radius:1.25rem;overflow:hidden}
+ h2{flex:none;margin:0;padding:1.35rem 2.25rem;font:800 2.1rem/1.15 var(--show);color:var(--soft);border-bottom:1px solid var(--border)}
+ /* --f shrinks a card's text until it fits (see fit) */
+ .in{flex:1;min-height:0;overflow:hidden;margin:2rem 2.25rem;display:flex;flex-direction:column;gap:calc(1.3rem*var(--f,1));overflow-wrap:anywhere}
+ .name{font:var(--big) calc(4.25rem*var(--f,1))/1.08 var(--show)}
+ .huge{font:var(--big) calc(6.5rem*var(--f,1))/1.08 var(--show)}
+ .count{font:700 calc(8rem*var(--f,1))/1 var(--num)}
+ .text{font-size:calc(2.5rem*var(--f,1));line-height:1.3}.soft{color:var(--soft)}
+ .meter{flex:none;height:1.5rem;border-radius:.75rem;background:var(--panel2);box-shadow:inset 0 0 0 1px var(--border);overflow:hidden}
+ .meter div{height:100%}
+ .line{margin-top:auto}
+ .amber{color:var(--amber-ink)}.red{color:var(--red-ink)}
+ .over{animation:blink 1s infinite}@keyframes blink{50%{opacity:.35}}@media (prefers-reduced-motion:reduce){.over{animation:none}}
+ .rows{display:grid;grid-template-columns:auto 1fr;gap:calc(1.9rem*var(--f,1)) 1.6rem;align-items:baseline;font-size:calc(2.6rem*var(--f,1));line-height:1.18}
+ .rows b{color:var(--green);font-size:.88em;white-space:nowrap}
+ .steps{font-size:calc(3rem*var(--f,1))}
+ .dots{display:flex;gap:.8rem;margin-top:auto;padding-top:.5rem}.dots i{width:1rem;height:1rem;border-radius:50%;background:var(--muted)}.dots i.on{width:3.5rem;border-radius:.5rem;background:var(--green)}
+ #lost{position:fixed;right:1.5rem;bottom:.6rem;font-size:1.8rem;color:var(--amber-ink)}
+ [data-theme=memphis] body{--show:"Bebas Neue","Arial Narrow",Impact,sans-serif;--num:var(--show);--big:400}
+ [data-theme=memphis] header{background:#1a1a1a;color:#fff;border-bottom:.65rem solid;border-image:repeating-linear-gradient(90deg,#e8372a 0 24px,#ffd23f 24px 48px,#00b4a6 48px 72px,#2b4eff 72px 96px,#ff6b9d 96px 120px) 10}
+ [data-theme=memphis] h1{font-size:7rem}[data-theme=memphis] :is(h1 span,#time){color:#ffd23f}
+ [data-theme=memphis] #time{font-weight:400;font-size:11.8rem}
+ [data-theme=memphis] :is(.sub,.sub b){color:#fff}[data-theme=memphis] #goal.met{color:#ffd23f}
+ [data-theme=memphis] #day li{border:3px solid #1a1a1a;border-radius:0}[data-theme=memphis] #day b{font-weight:400;font-size:2.9rem;line-height:1.05}
+ [data-theme=memphis] #day .on{background:#ffd23f}[data-theme=memphis] #day .on :is(b,span){color:#1a1a1a}[data-theme=memphis] #day i{background:#1a1a1a}
+ [data-theme=memphis] .c{border:4px solid #1a1a1a;border-radius:0;box-shadow:10px 10px 0 #1a1a1a}
+ [data-theme=memphis] h2{font-weight:400;font-size:2.9rem;color:#1a1a1a;border-bottom:4px solid #1a1a1a;background:#ff6b9d}
+ [data-theme=memphis] #coming h2{background:#ffd23f}[data-theme=memphis] #news h2{background:#00b4a6}
+ [data-theme=memphis] .name{font-size:calc(5.25rem*var(--f,1))}[data-theme=memphis] .count{font-weight:400}
+ [data-theme=memphis] .meter{border-radius:0}
+</style>
+<header><div><h1><b id="what" style="font-weight:inherit"></b><span id="left"></span></h1>
+ <div class="sub"><b>{{APP_NAME}}</b><span id="date"></span><span id="goal" hidden></span></div></div><div id="time"></div></header>
+<ol id="day" aria-label="Today's classes" hidden></ol>
+<main id="cards" style="flex-direction:row;align-items:stretch;justify-content:flex-start;overflow:visible">
+ <section class="c" id="pass" hidden><h2>Hall pass</h2><div class="in"></div></section>
+ <section class="c" id="coming" hidden><h2></h2><div class="in"></div></section>
+ <section class="c" id="news" hidden><h2>Announcements</h2><div class="in"></div></section>
+</main>
+<div id="lost" hidden>Not connected</div>
+<script src="common.js"></script>
+<script>
+const ENTRY_SECONDS = 5 * 60, POST_SECONDS = 15, SOON_SECONDS = 60 * 60;
+const mk = (tag, cls, ...kids) => { const e = document.createElement(tag); e.className = cls || ""; e.append(...kids.filter(k => k != null)); return e; };
+const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+const hour = ts => clockText(ts).replace(/\s?[AP]M$/i, "");      // a school day needs no AM or PM
+const day = iso => new Date(iso + "T12:00:00");
+
+// Fill a card only when what it says changes, then shrink its text until it fits.
+const drawn = {};
+function fill(id, key, build) {
+  const box = $(id).querySelector(".in");
+  $(id).hidden = !build;
+  key = JSON.stringify([key, document.documentElement.dataset.theme, innerWidth, innerHeight, [...document.querySelectorAll(".c")].map(c => c.hidden)]);
+  if (!build || drawn[id] === key) return;
+  drawn[id] = key;
+  box.replaceChildren(...build().filter(Boolean));
+  for (let f = 1; f >= .6; f -= .05) { box.style.setProperty("--f", f.toFixed(2)); if (box.scrollHeight <= box.clientHeight + 4) break; }
+}
+document.fonts.ready.then(() => { for (const k in drawn) delete drawn[k]; });      // measured again in the real fonts
+
+// The schedule and the teacher's content are fetched when the server says they changed, and on a new day.
+let info = null, have = "", asking = false;
+async function refresh(key) {
+  if (asking || have === key) return;
+  asking = true;
+  try { const r = await fetch("/api/dashboard"); if (r.ok) { info = await r.json(); have = key; } } catch (e) {}
+  setTimeout(() => { asking = false; }, 1000);
+}
+
+function drawDay(classes, now, on) {
+  const el = $("day");
+  el.hidden = !classes.length;
+  if (!classes.length) return;
+  const first = classes[0].start, span = Math.max(...classes.map(c => c.end)) - first;
+  const key = JSON.stringify([classes, classes.map(c => c.end <= now), on && on.start]);      // on: meeting now, or being walked to
+  if (drawn.day !== key) {
+    drawn.day = key;
+    el.replaceChildren(...classes.map(c => {
+      const li = mk("li", c === on ? "on" : c.end <= now ? "past" : "", mk("b", "", c.name), mk("span", "", hour(c.start)), c === on ? mk("i") : null);
+      li.style.left = 100 * (c.start - first) / span + "%"; li.style.width = `calc(${100 * (c.end - c.start) / span}% - ${c.end - first < span ? ".4rem" : "0rem"})`;
+      if (c === on) li.setAttribute("aria-current", "time");
+      return li;
+    }));
+  }
+  const bar = el.querySelector("i");
+  if (bar) bar.style.width = Math.max(0, 100 * (now - on.start) / (on.end - on.start)) + "%";
+}
+
+function drawPass(s, left, now) {
+  const line = s.queue.slice(s.called ? 1 : 0), names = line.slice(0, 3).map(q => q.student).join(", ") + (line.length > 3 ? ` and ${line.length - 3} more` : "");
+  const waiting = line.length ? mk("div", "line", mk("div", "text soft", "Waiting"), mk("div", "text", names)) : null;
+  const meter = () => mk("div", "meter", mk("div"));
+  if (s.out) fill("pass", ["out", s.out.student, names], () => [mk("div", "name", s.out.student), mk("div", "count", "0:00"), meter(), waiting]);
+  else if (s.settings.passes_suspended === "on") fill("pass", "suspended", () => [mk("div", "huge red", "Suspended"), mk("div", "text", "See your teacher")]);
+  else if (s.closed) fill("pass", ["closed", s.closed], () => [mk("div", "huge", "Closed"), mk("div", "text", s.closed.opens_at ? `Passes open at ${hour(s.closed.opens_at)}` : closedText(s.closed)), waiting]);
+  else if (s.called) fill("pass", ["called", s.called.student, names, !!s.called.expires_at], () => [mk("div", "name green", s.called.student), mk("div", "text", "Your turn. Scan your ID to start."), s.called.expires_at ? mk("div", "count", "0:00") : null, waiting]);
+  else fill("pass", ["free", names], () => [mk("div", "huge green", "Available"), waiting]);
+  const count = $("pass").querySelector(".count"), bar = $("pass").querySelector(".meter div");
+  if (s.out) {
+    count.textContent = fmt(left); count.className = "count " + tone(left, s.duration);
+    bar.style.width = (left < 0 ? 100 : Math.min(100, left / s.duration * 100)) + "%";
+    bar.style.background = left < 0 ? "var(--red)" : left < warnAt(s.duration) ? "var(--amber)" : "var(--green)";
+  } else if (count) count.textContent = fmt(Math.max(0, s.called.expires_at - now));
+}
+
+function when(iso) {
+  const days = Math.round((day(iso) - day(info.date)) / 864e5);
+  return days === 0 ? "Today" : days < 7 ? day(iso).toLocaleDateString([], {weekday: "short"}) : day(iso).toLocaleDateString([], {month: "short", day: "numeric"});
+}
+
+connect((s, left) => {
+  const now = Date.now() / 1000 + (window.srvOffset || 0), today = new Date(now * 1000);
+  refresh([s.dashboard_version, s.attendance_version, today.toDateString()].join());
+  put("time", hour(now));
+  put("date", today.toLocaleDateString([], {weekday: "long", month: "long", day: "numeric"}));
+  const g = s.class_goal;
+  $("goal").hidden = !g;
+  if (g) { put("goal", `${g.percent}% on time this week`); $("goal").classList.toggle("met", g.percent >= g.target); }
+  if (!info) return;
+
+  const classes = info.classes, on = classes.find(c => c.start <= now && now < c.end), next = classes.find(c => c.start > now);
+  const mins = t => Math.max(1, Math.ceil((t - now) / 60));
+  put("what", on ? on.name : next ? next.name : classes.length ? "No more classes today" : "No classes today");
+  put("left", on ? `${mins(on.end)} min left` : next ? next.start - now <= SOON_SECONDS ? `starts in ${mins(next.start)} min` : `starts at ${hour(next.start)}` : "");
+  drawDay(classes, now, on || (next && now >= next.opens ? next : null));
+
+  const entering = info.entry.length && (on ? now < on.start + ENTRY_SECONDS : next && now >= next.opens);
+  const posts = info.posts, n = posts.length ? Math.floor(now / POST_SECONDS) % posts.length : 0;
+  // Which cards are there is settled first, because it sets how wide each one is.
+  $("pass").hidden = !passOn(s); $("coming").hidden = !entering && !info.events.length; $("news").hidden = !posts.length;
+  if (passOn(s)) drawPass(s, left, now);
+  $("coming").querySelector("h2").textContent = entering ? "As you come in" : "Coming up";
+  fill("coming", entering ? info.entry : info.events, entering
+    ? () => [mk("div", "rows steps", ...info.entry.flatMap((t, i) => [mk("b", "", String(i + 1)), mk("span", "", t)]))]
+    : info.events.length ? () => [mk("div", "rows", ...info.events.flatMap(e => [mk("b", "", when(e.date)), mk("span", "", e.text)]))] : null);
+  fill("news", [posts, n], posts.length ? () => [mk("div", "name", posts[n].title), posts[n].text ? mk("div", "text", posts[n].text) : null,
+    posts.length > 1 ? mk("div", "dots", ...posts.map((_, i) => mk("i", i === n ? "on" : ""))) : null] : null);
+});
+// Students would trust a frozen countdown, so say when the server is gone.
+let missed = 0;
+setInterval(async () => { try { await fetch("/api/dashboard"); missed = 0; } catch (e) { missed++; } $("lost").hidden = missed < 2; }, 10000);
+</script>

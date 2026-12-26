@@ -21,6 +21,8 @@ from .attendance_api import attendance_routes, check_in_message
 from .auth import Auth
 from .auth_api import auth_routes, password_route
 from .bank import Bank
+from .board import Board
+from .board_api import board_routes
 from . import roster as rosterlib
 from . import stats
 from .db import TripLog, open_records
@@ -34,7 +36,7 @@ from .state import DEFAULT_DURATION, PassState
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = Path(__file__).parent / "static"
-PAGES = ("admin", "combo", "display", "kiosk")
+PAGES = ("admin", "combo", "dashboard", "display", "kiosk")
 MAX_CSV_BYTES = 2_000_000
 
 
@@ -96,7 +98,7 @@ def scan_message(r: dict, window: Optional[dict] = None) -> str:
 def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] = None,
                log: Optional[TripLog] = None, roster_path: Optional[Path] = None,
                schedules: Optional[Schedules] = None, auth: Optional[Auth] = None,
-               kiosks: Optional[Kiosks] = None) -> FastAPI:
+               kiosks: Optional[Kiosks] = None, board: Optional[Board] = None) -> FastAPI:
     owns_state = state is None
     if state is None:
         data = Path(os.environ.get("CLASSROOM_DATA", ROOT / "data"))
@@ -115,7 +117,9 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
         # The PIN is only asked for once, to create the password on an install that still has one.
         auth = auth or Auth(data / "password.json", pin=os.environ.get("CLASSROOM_ADMIN_PIN", ""))
         kiosks = kiosks or Kiosks(data / "kiosks.json")
+        board = board or Board(data / "board.json")
     kiosks = kiosks or Kiosks()
+    board = board or Board()
     auth = auth or Auth()     # no password yet: the admin pages stay locked
     if log is not None:
         state.log = log
@@ -152,6 +156,7 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
         cls = attendance.meeting() if attendance and attendance.on else None
         s["class"] = {"period": cls.period, "name": cls.label, "start": cls.start.timestamp(), "end": cls.end.timestamp()} if cls else None
         s["attendance_version"] = attendance.version if attendance else 0
+        s["dashboard_version"] = board.version
         s["class_goal"] = ack.class_goal() if ack else None
         return s
 
@@ -645,6 +650,7 @@ def create_app(state: Optional[PassState] = None, settings_path: Optional[Path] 
                              [[_safe(r["period"]), _safe(r["name"]), _safe(r["id"]), r["remaining"], r["lates"],
                                "on hold" if r["hold"] else "active", _safe(r["note"])] for r in rows])
 
+    board_routes(app, admin, board, schedules, lambda: state.clock(), broadcast)
     if attendance is not None:
         attendance_routes(admin, attendance, known, broadcast)
         acknowledge_routes(app, admin, ack, state, known)
