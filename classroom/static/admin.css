@@ -223,3 +223,8 @@ table.t{width:100%;border-collapse:collapse}
 .pwform{display:flex;flex-direction:column;gap:14px;max-width:460px}
 .showpw{display:flex;align-items:center;gap:8px;font-size:.85rem;font-weight:600;color:var(--ink2);cursor:pointer}
 .paircode{margin-bottom:14px}.paircode b{font-family:var(--mono);font-size:2.6rem;letter-spacing:.12em;color:var(--green)}
+
+/* the pictures of the Classboard styles (classboard.js), in the colors classboard.css gives them */
+:root{--th-bg:#0f1a20;--th-bar:#0a1216;--th-card:#233841;--th-main:#34e588;--th-deep:#14704a}
+[data-theme=magenta]{--th-bg:#0a060a;--th-bar:#000;--th-card:#33202f;--th-main:#ff00e4;--th-deep:#85007a}
+[data-theme=synthwave]{--th-bg:#0d0221;--th-bar:#ff2d95;--th-card:#2f1459;--th-main:#00f0ff;--th-deep:#8f1270}

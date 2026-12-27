@@ -25,7 +25,7 @@ CHOICES = {
     "attendance": ON_OFF,                         # procedure module: students check in at the door
     "hall_pass": ON_OFF,                          # procedure module: the pass, its queue and the pass bank
     "detention": ON_OFF,                          # attendance consequence: keep a detention list
-    "theme": ("standard", "memphis"),
+    "theme": ("standard", "memphis", "magenta", "synthwave"),
     "classboard_style": ("classic", "mission", "circuit", "pixels", "signal"),   # Memphis always shows classic
     "acknowledge": ON_OFF,                        # streaks, badges and the class goal
     "footer_time": ON_OFF,                        # views of the bar along the bottom of the admin pages

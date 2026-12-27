@@ -824,10 +824,12 @@ views.settings = async alive => {
   const passLength = section("Pass Length", c => lenText(+c.pass_seconds),
     h("div", {class: "field"}, h("span", null, "How long a student may be out"), lenSel,
       h("div", {class: "help"}, "Applies from the next trip. A student who is already out keeps the length they started with. This overrides CLASSROOM_SECONDS.")));
-  const theme = section("Theme", c => c.theme === "memphis" ? "Memphis" : "Standard",
+  const theme = section("Theme", c => ({memphis: "Memphis", magenta: "Magenta", synthwave: "Synthwave"})[c.theme] || "Standard",
     group("", "theme", [
       ["standard", "Standard", "Calm, dark and high contrast", swatch("#1a1a1a", "#22b05a", "#d4860f", "#c0392b")],
-      ["memphis", "Memphis", "Cream, black and bold primaries, from the CATSv3 dashboard", swatch("#f5f0e8", "#e8372a", "#ffd23f", "#2b4eff")]]));
+      ["memphis", "Memphis", "Cream, black and bold primaries, from the CATSv3 dashboard", swatch("#f5f0e8", "#e8372a", "#ffd23f", "#2b4eff")],
+      ["magenta", "Magenta", "Glowing magenta on black", swatch("#050305", "#ff00e4", "#ffb020", "#ff5533")],
+      ["synthwave", "Synthwave", "Neon, a sunset and a grid to the horizon", swatch("#0d0221", "#00f0ff", "#ff2d95", "#ffb52e")]]));
   // Tick boxes for the views of the bar along the bottom of these pages (see BAR_VIEWS in live.js).
   const barBoxes = h("div", {class: "checks", role: "group", "aria-label": "What the bar shows"}, Object.entries(BAR_VIEWS).map(([k, v]) => {
     const box = h("input", {type: "checkbox", onchange: async () => {

@@ -71,6 +71,53 @@ html.embed .topbar{display:none}
 [data-theme=memphis] .section{box-shadow:4px 4px 0 #1a1a1a;margin-bottom:14px}
 [data-theme=memphis] .section .opt{border-width:2px;box-shadow:none}[data-theme=memphis] .opt.on{border-color:var(--green)}
 
+/* ---- Magenta: #ff00e4 on black, with the glow of a neon sign. Late and suspended are orange-red, so they stand apart from it. */
+[data-theme=magenta]{
+ color-scheme:dark;--bg:#050305;--panel:#150c14;--panel2:#241521;--border:#4d2a47;--text:#fff;--muted:#ab90a6;
+ --green:#ff00e4;--green-bg:#360031;--red:#ff5533;--red-bg:#3d150c;--amber:#ffb020;--amber-bg:#3a2806;--blue:#6cc4ff;--blue-bg:#0e2a3d;
+ --green-line:#8f0080;--red-line:#8a321d;--amber-line:#75500f;--blue-line:#245a7d;
+ --over:#ff5533;--red-ink:#ff8d75;--amber-ink:#ffc65c;--on-green:#120010;--ink2:#d6bfd2;--label:#bfa5ba;
+ --row:#1c111a;--rule:#301d2d;--grid:#3a2436;--axis:#bfa5ba;--tip:#000;--choice:#2a0026;
+}
+[data-theme=magenta] :is(.topbar,.footer){background:#000}
+[data-theme=magenta] .topbar{border-bottom:2px solid var(--green);box-shadow:0 0 22px #ff00e466}
+[data-theme=magenta] :is(.brand b,.logo b){color:var(--green);text-shadow:0 0 .1em #ff00e4cc,0 0 .45em #ff00e4aa}
+[data-theme=magenta] :is(h1 .green,.verdict){text-shadow:0 0 .3em #ff00e466}
+[data-theme=magenta] #scanMsg:not(.ok) .verdict{text-shadow:none}
+[data-theme=magenta] :is(.btn.primary,.opt.on,.pcard.ok,.pcard.won,.pcard.mine,.row.next){box-shadow:0 0 18px #ff00e455}
+
+/* ---- Synthwave (from the CATSv3 dashboard): night purple, neon cyan, a sunset and a grid running to the horizon */
+[data-theme=synthwave]{
+ color-scheme:dark;--bg:#0d0221;--panel:#1a0a35;--panel2:#2a1150;--border:#4c2a82;--text:#f4eaff;--muted:#a78fd0;
+ --green:#00f0ff;--green-bg:#06304a;--red:#ff4d5e;--red-bg:#430f2a;--amber:#ffb52e;--amber-bg:#40240f;--blue:#c08bff;--blue-bg:#331560;
+ --green-line:#12798f;--red-line:#8f2745;--amber-line:#7d4c18;--blue-line:#6a3db0;
+ --over:#ff4d5e;--red-ink:#ff8f9a;--amber-ink:#ffcb66;--on-green:#0d0221;--ink2:#d3c1f0;--label:#bba6e0;
+ --row:#210e42;--rule:#2f1659;--grid:#3a1d6b;--axis:#bba6e0;--tip:#0a011a;--choice:#0b2445;
+ --pink:#ff6ec7;--sunset:linear-gradient(#ffe600 15%,#ff9a3c 45%,#ff2d95 85%);--show:"Orbitron",var(--head);
+}
+[data-theme=synthwave] :is(.topbar,.footer){background:#150535}
+[data-theme=synthwave] .topbar{border-bottom:3px solid #ff2d95;box-shadow:0 0 24px #ff2d9577}
+[data-theme=synthwave] :is(.brand b,.logo b){padding:0 .12em;margin-left:-.12em;background:var(--sunset);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 .18em #ff2d95aa)}
+[data-theme=synthwave] .clock{color:var(--pink)}
+[data-theme=synthwave] :is(h1,h2,.ptitle,.verdict){font-family:var(--show)}
+[data-theme=synthwave] :is(h1 .green,.verdict){text-shadow:0 0 .35em #00f0ff66}
+[data-theme=synthwave] #scanMsg:not(.ok) .verdict{text-shadow:none}
+[data-theme=synthwave] :is(.btn.primary,.opt.on,.pcard.ok,.pcard.won,.pcard.mine,.row.next){box-shadow:0 0 18px #00f0ff44}
+/* The scene behind the page. Everything on the page sits in front of it, and it is dim enough to read over. */
+[data-theme=synthwave] body{background:linear-gradient(#0d0221 30%,#2b0a4d 62%,#5a1160 74%,#12032b 74.2%)}
+[data-theme=synthwave] body::before,[data-theme=synthwave] body::after{content:"";position:fixed;z-index:-1;pointer-events:none}
+[data-theme=synthwave] body::before{left:var(--sun,50%);bottom:26%;width:38vh;height:19vh;margin-left:-19vh;border-radius:19vh 19vh 0 0;opacity:.4;background:linear-gradient(#ffe600,#ff7a3c 45%,#ff2d95);
+ -webkit-mask:linear-gradient(#000 38%,#0000 38% 41%,#000 41% 53%,#0000 53% 57.5%,#000 57.5% 68%,#0000 68% 74%,#000 74% 83%,#0000 83% 91%,#000 91%);mask:linear-gradient(#000 38%,#0000 38% 41%,#000 41% 53%,#0000 53% 57.5%,#000 57.5% 68%,#0000 68% 74%,#000 74% 83%,#0000 83% 91%,#000 91%)}
+[data-theme=synthwave] body::after{left:-100vw;right:-100vw;top:74%;height:100vh;transform:perspective(30vh) rotateX(70deg);transform-origin:50% 0;opacity:.45;
+ background:linear-gradient(#ff2d95 .5vh,#0000 .5vh) 0 0/100% 12vh,linear-gradient(90deg,#ff2d95 .5vh,#0000 .5vh) 50% 0/12vh 100%}
+/* on the hallway display the sun sits under the words, not under the line of students beside them */
+[data-theme=synthwave] body:has(.layout:not(.solo)){--sun:calc(50% - clamp(150px,14vw,220px))}
+[data-theme=synthwave] :is(.label.mid,#scanNext){color:var(--text)}
+[data-theme=synthwave] body:has(.count.over)::before{display:none}      /* nothing behind the time a student is late by */
+[data-theme=synthwave] .pill-bar .bar .t{text-shadow:0 0 .06em #0d0221,0 0 .06em #0d0221,0 0 .12em #0d0221,0 0 .12em #0d0221,0 0 .3em #0d0221}
+/* the teacher's pages are dense, so there the scene is only a hint */
+[data-theme=synthwave] body:has(.shell)::before{display:none}[data-theme=synthwave] body:has(.shell)::after{opacity:.16}
+
 /* ---- badges and the calendar of days (badges.js) */
 .art{display:block;width:var(--art,56px);height:var(--art,56px);flex:none}
 .art path{stroke-width:5;fill:var(--green-bg);stroke:var(--green)}.art text{font-family:var(--head);font-weight:900;fill:var(--green)}

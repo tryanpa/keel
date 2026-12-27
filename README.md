@@ -78,7 +78,7 @@ Paired kiosks are listed in `data/kiosks.json`, with only a hash of each one's k
 
 1. **Bell Schedules** in the admin site: replace the sample times with yours. Attendance and the pass hours both depend on this.
 2. **Roster**: import your CSV. A student in two of your classes is listed once for each.
-3. **Settings**: choose which procedures are on, the tardy rules, the class goal, and the theme (Standard or Memphis).
+3. **Settings**: choose which procedures are on, the tardy rules, the class goal, and the theme (Standard, Memphis, Magenta or Synthwave).
 4. Check the computer's clock and time zone. A Pi that is unplugged with no internet or clock battery loses the time.
 
 ### On a network with no internet
@@ -292,7 +292,7 @@ names and scanning IDs.
 - **As you come in:** your entry steps. They replace the calendar from passing time until 5 minutes after the bell.
 - **Announcements:** also typed there, each with an optional last day. Several take turns, 15 seconds each.
 
-**Styles:** choose Classic, Mission control, Circuit board, Pixel blocks or Signal under **Admin → Classboard**. The Memphis theme always uses Classic.
+**Styles:** choose Classic, Mission control, Circuit board, Pixel blocks or Signal under **Admin → Classboard**. Magenta and Synthwave show all five in their own colors. Memphis always uses Classic.
 
 A card with nothing in it is left out and the others widen. The page needs no password, so don't type anything about a student.
 It does not sync with an outside calendar yet.
