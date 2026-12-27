@@ -127,21 +127,21 @@ function drawHero(m) {
 function ring(n, gone) {
   const at = (r, a) => `${(366 + r * Math.sin(a)).toFixed(1)} ${(366 - r * Math.cos(a)).toFixed(1)}`, turn = 2 * Math.PI / n;
   return [svg("svg", {viewBox: "0 0 732 732"},
-    svg("circle", {cx: 366, cy: 366, r: 366, fill: "#0f1a20"}), svg("circle", {cx: 366, cy: 366, r: 356, fill: "none", stroke: "#35505c", "stroke-width": 3, "stroke-dasharray": "2 14"}),
-    ...Array.from({length: n}, (_, i) => { const a = turn * i + .018, b = turn * (i + 1) - .018; return svg("path", {d: `M${at(330, a)} A330 330 0 0 1 ${at(330, b)} L${at(262, b)} A262 262 0 0 0 ${at(262, a)} Z`, fill: i < gone ? "#233841" : "#34e588"}); }),
-    svg("circle", {cx: 366, cy: 366, r: 240, fill: "#182830"}))];
+    svg("circle", {cx: 366, cy: 366, r: 366, fill: "var(--bg)"}), svg("circle", {cx: 366, cy: 366, r: 356, fill: "none", stroke: "var(--border)", "stroke-width": 3, "stroke-dasharray": "2 14"}),
+    ...Array.from({length: n}, (_, i) => { const a = turn * i + .018, b = turn * (i + 1) - .018; return svg("path", {d: `M${at(330, a)} A330 330 0 0 1 ${at(330, b)} L${at(262, b)} A262 262 0 0 0 ${at(262, a)} Z`, fill: i < gone ? "var(--panel2)" : "var(--green)"}); }),
+    svg("circle", {cx: 366, cy: 366, r: 240, fill: "var(--panel)"}))];
 }
 function squares(n, gone, m) {
   if (!m.big) return [];
   const rows = Math.ceil(n / 10);
   return [dotText(m.big), m.mins ? svg("svg", {viewBox: `0 0 ${Math.min(n, 10) * 51 - 9} ${Math.max(rows, 3) * 59 - 9}`, preserveAspectRatio: "xMaxYMid meet"},
-    ...Array.from({length: n}, (_, i) => svg("rect", {x: i % 10 * 51, y: Math.floor(i / 10) * 59, width: 42, height: 50, rx: 7, fill: i < gone ? "#27b56a" : "#0f1a20"}))) : mk("span")];
+    ...Array.from({length: n}, (_, i) => svg("rect", {x: i % 10 * 51, y: Math.floor(i / 10) * 59, width: 42, height: 50, rx: 7, fill: i < gone ? "var(--gone)" : "var(--ink)"}))) : mk("span")];
 }
 function bars(n, gone, m) {
   const w = 1808 / n;
   return [svg("svg", {viewBox: "0 0 1808 256", preserveAspectRatio: "none"}, ...Array.from({length: n}, (_, i) => {
     const h = Math.max(34, .74 * (110 + 70 * Math.sin(i * .42) + 45 * Math.sin(i * .95 + 1) + 26 * Math.sin(i * 2.1))), now = m.mins && i === gone, box = {x: i * w, width: w * .72, rx: 4};
-    return svg("g", {}, svg("rect", {...box, y: 196 - h, height: h, fill: i < gone ? "#233841" : now ? "#ffffff" : "#34e588"}), svg("rect", {...box, y: 204, height: h * .26, fill: i < gone ? "#17262e" : now ? "#7d8f98" : "#175c3b"}));
+    return svg("g", {}, svg("rect", {...box, y: 196 - h, height: h, fill: i < gone ? "var(--panel2)" : now ? "#ffffff" : "var(--green)"}), svg("rect", {...box, y: 204, height: h * .26, fill: i < gone ? "var(--mirror-off)" : now ? "#7d8f98" : "var(--mirror)"}));
   }))];
 }
 /** Circuit board: the trace, a pad where each class starts, and the wires from now to the cards. Drawn from where things are on the page. */
@@ -154,22 +154,22 @@ function drawWires(classes, now) {
   const key = [x, layoutKey(), classes.map(c => c.start), classes.map(c => c.start <= now)].join();
   if (drawn.wires === key) return;
   drawn.wires = key;
-  const y = d.top - o.top + 1.2 * r, dim = "#24404a", line = (path, stroke, w) => svg("path", {d: path, fill: "none", stroke, "stroke-width": w * r});
+  const y = d.top - o.top + 1.2 * r, dim = "var(--trace)", line = (path, stroke, w) => svg("path", {d: path, fill: "none", stroke, "stroke-width": w * r});
   const kids = [[73.75, "v3.75 l3.75 3.75 h16.25 l3.1 3.1 h40"], [81.25, "v1.9 l3.1 3.1 h16.25 l3.75 3.75 h30"], [88.75, "l3.75 3.75 h12.5 l4.4 4.4 h30"]].map(([a, p]) =>
     line(`M${a * r} 0 ` + p.replace(/-?[\d.]+/g, v => (v * r).toFixed(1)), dim, .44));
-  for (const [a, b] of [[106.2, 7.3], [110.6, 5.2]]) kids.push(svg("circle", {cx: a * r, cy: b * r, r: .8 * r, fill: "#0f1a20", stroke: "#2f5562", "stroke-width": .44 * r}));
+  for (const [a, b] of [[106.2, 7.3], [110.6, 5.2]]) kids.push(svg("circle", {cx: a * r, cy: b * r, r: .8 * r, fill: "var(--bg)", stroke: "var(--pad)", "stroke-width": .44 * r}));
   if (classes.length) {
     const tops = [...document.querySelectorAll(".c:not([hidden])")].map(c => c.getBoundingClientRect()), top = tops.length ? tops[0].top - o.top - 1.4 * r : 0, bus = d.bottom - o.top + .5 * r;
     for (const c of tops) {
       const to = c.left + c.width / 2, k = Math.sign(to - x) * Math.min(1.8 * r, Math.abs(to - x) / 2);
-      kids.push(line(`M${x} ${y} V${bus - Math.abs(k)} L${x + k} ${bus} H${to - k} L${to} ${bus + Math.abs(k)} V${top}`, "#1f9e5c", .5));
+      kids.push(line(`M${x} ${y} V${bus - Math.abs(k)} L${x + k} ${bus} H${to - k} L${to} ${bus + Math.abs(k)} V${top}`, "var(--mid)", .5));
     }
-    kids.push(line(`M0 ${y} H${d.right}`, "#35505c", 1), line(`M0 ${y} H${x}`, "#34e588", 1));
+    kids.push(line(`M0 ${y} H${d.right}`, "var(--border)", 1), line(`M0 ${y} H${x}`, "var(--green)", 1));
     for (const c of classes) {
       const on = c.start <= now, s = 2.5 * r, cx = d.left + d.width * (c.start - first) / (last - first) + s / 2;
-      kids.push(svg("rect", {x: cx - s / 2, y: y - s / 2, width: s, height: s, fill: on ? "#34e588" : "#0f1a20", stroke: on ? "#34e588" : "#ffffff", "stroke-width": .44 * r}));
+      kids.push(svg("rect", {x: cx - s / 2, y: y - s / 2, width: s, height: s, fill: on ? "var(--green)" : "var(--bg)", stroke: on ? "var(--green)" : "#ffffff", "stroke-width": .44 * r}));
     }
-    kids.push(svg("circle", {cx: x, cy: y, r: 2.2 * r, fill: "#1f9e5c", "fill-opacity": .6}), svg("circle", {cx: x, cy: y, r: 1.3 * r, fill: "#ffffff"}));
+    kids.push(svg("circle", {cx: x, cy: y, r: 2.2 * r, fill: "var(--mid)", "fill-opacity": .6}), svg("circle", {cx: x, cy: y, r: 1.3 * r, fill: "#ffffff"}));
   }
   el.replaceChildren(...kids);
 }

@@ -4,16 +4,16 @@ views.classboard = async alive => {
   const view = $("view"), events = card("Calendar"), posts = card("Announcements"), entry = card("As students come in");
   const eBody = h("div", {class: "body"}), pBody = h("div", {class: "body"}), sBody = h("div", {class: "body"}), msg = h("div", {class: "help grow", role: "status"});
   events.append(eBody); posts.append(pBody); entry.append(sBody);
-  // The look applies at once, like the choices in Settings. The thumbnails are drawn in the style's own colors.
-  const thumb = inner => { const s = h("div", {class: "prev"}); s.innerHTML = `<svg viewBox="0 0 92 52" width="92" height="52" aria-hidden="true"><rect width="92" height="52" rx="3" fill="#0f1a20"/><rect width="92" height="7" fill="#0a1216"/>${inner}</svg>`; return s; };
-  const G = "#34e588", S = "#233841", box = (x, y, w, t, c) => `<rect x="${x}" y="${y}" width="${w}" height="${t}" fill="${c}"/>`;
+  // The look applies at once, like the choices in Settings. The thumbnails are drawn in the theme's colors (see admin.css).
+  const thumb = inner => { const s = h("div", {class: "prev"}); s.innerHTML = `<svg viewBox="0 0 92 52" width="92" height="52" aria-hidden="true"><rect width="92" height="52" rx="3" fill="var(--th-bg)"/><rect width="92" height="7" fill="var(--th-bar)"/>${inner}</svg>`; return s; };
+  const G = "var(--th-main)", S = "var(--th-card)", box = (x, y, w, t, c) => `<rect x="${x}" y="${y}" width="${w}" height="${t}" fill="${c}"/>`;
   const STYLES = [
     ["classic", "Classic", "Three cards below the bell schedule", thumb(box(4, 10, 36, 7, G) + [4, 26, 48, 70].map((x, i) => box(x, 20, 18, 7, i === 1 ? G : S)).join("") + [4, 33, 62].map(x => box(x, 31, 26, 18, S)).join(""))],
     ["mission", "Mission control", "A ring counts down the minutes", thumb(box(4, 11, 22, 27, S) + box(66, 11, 22, 12, S) + box(66, 26, 22, 12, S) + `<circle cx="46" cy="24.5" r="11" fill="none" stroke="${G}" stroke-width="4" stroke-dasharray="2 1"/>` + [4, 26, 48, 70].map((x, i) => box(x, 42, 18, 7, i === 1 ? G : S)).join(""))],
     ["circuit", "Circuit board", "The bell schedule is a lit trace", thumb(box(4, 10, 36, 7, G) + box(0, 22, 92, 2, S) + box(0, 22, 40, 2, G) + '<circle cx="40" cy="23" r="3" fill="#fff"/>' + box(4, 32, 24, 17, G) + box(34, 32, 24, 17, S) + box(64, 32, 24, 17, S))],
-    ["pixels", "Pixel blocks", "Blocks of color with dot numbers", thumb(box(0, 7, 60, 21, G) + box(60, 7, 32, 21, "#fff") + [0, 1, 2, 3, 4, 5].map(i => box(30 + i % 3 * 8, 11 + (i > 2 ? 8 : 0), 6, 6, "#0f1a20")).join("") + box(0, 34, 40, 18, S) + box(40, 34, 52, 18, "#14704a"))],
+    ["pixels", "Pixel blocks", "Blocks of color with dot numbers", thumb(box(0, 7, 60, 21, G) + box(60, 7, 32, 21, "#fff") + [0, 1, 2, 3, 4, 5].map(i => box(30 + i % 3 * 8, 11 + (i > 2 ? 8 : 0), 6, 6, "var(--th-bg)")).join("") + box(0, 34, 40, 18, S) + box(40, 34, 52, 18, "var(--th-deep)"))],
     ["signal", "Signal", "A bar for every minute of class", thumb([5, 9, 12, 8, 4, 6, 11, 14, 10, 6, 4, 8, 12, 9].map((t, i) => box(4 + i * 6.1, 25 - t, 4, t, i < 5 ? S : G)).join("") + box(4, 32, 26, 17, G) + box(33, 32, 26, 17, S) + box(62, 32, 26, 17, "#fff"))]];
-  const looks = card("Style"), memphis = h("div", {class: "help", hidden: true, style: "margin-top:12px"}, "The Memphis theme uses the Classic style. Select the Standard theme in Settings to use the others.");
+  const looks = card("Style"), memphis = h("div", {class: "help", hidden: true, style: "margin-top:12px"}, "The Memphis theme uses the Classic style. Select another theme in Settings to use the others.");
   const picks = STYLES.map(([key, title, text, pic]) => h("button", {class: "opt", type: "button", "aria-pressed": "false", "data-v": key, onclick: async () => {
     try { await api("/api/admin/settings", {method: "PUT", body: {classboard_style: key}}); } catch (e) { say(errText(e), "var(--over)"); } }}, pic, h("div", null, h("b", null, title), h("small", null, text))));
   looks.append(h("div", {class: "body"}, h("div", {class: "opts"}, picks), memphis));
