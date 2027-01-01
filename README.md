@@ -316,6 +316,7 @@ Tested only by dry run so far (`--dry-run` prints every step and changes nothing
 It installs the packages, builds the virtualenv (with the system GPIO libraries), asks for an admin password, runs the
 server as a systemd service (`classroom`, starts at boot and restarts if it stops), and opens the kiosk full screen at
 every login (desktop autologin on, screen blanking off). Use `--no-kiosk` for a server with no screen.
+To run the screen without a desktop, see [Full screen with Cage](#full-screen-with-cage-no-desktop).
 Check it: `systemctl status classroom`, logs: `journalctl -u classroom -f`.
 
 **Pi 2: hallway display** (any Pi with a screen; no Python needed):
@@ -330,6 +331,102 @@ that Pi a fixed address in your router. The browser waits for the server, so pow
 If the touch lands in the wrong place, or the screen still sleeps, check Raspberry Pi Configuration -> Display
 (screen blanking) and the Screen Configuration tool (touch mapping); both are standard Trixie settings.
 
+### Full screen with Cage (no desktop)
+
+[Cage](https://github.com/cage-kiosk/cage) shows one program, full screen, and nothing else: no desktop, taskbar or pop-ups. The computer turns on and
+goes straight to the Keel page. Use it **instead of** the desktop kiosk above, for any screen: the scanning kiosk, a hallway display, a Classboard
+or a second kiosk. It works on Raspberry Pi OS **Lite** or desktop, and the steps are the same for a Debian 13 PC, except that the installer in step 2 is for a Pi only.
+
+Do this while the computer has internet. Afterwards it can move to an isolated network.
+
+**1. Get ready.** Cage leaves no place to log in on the screen itself, so turn on SSH first. Then you can always reach the computer from another one.
+
+    sudo raspi-config nonint do_ssh 0        # Debian PC: sudo apt install openssh-server
+    sudo apt update
+    sudo apt install -y git curl cage chromium polkitd
+    git clone <your repo URL> keel && cd keel
+
+Don't skip `polkitd`. Without it Cage isn't allowed to use the screen and you get a black one.
+
+**2. Only on the computer that runs Keel,** install the server without the desktop kiosk. Skip this on every other screen.
+
+    ./deploy/pi-install.sh --no-kiosk --hostname classroom
+
+It asks you to choose the admin password. Use the admin pages from another computer, since this one will only show the kiosk.
+
+**3. Choose the page** this screen shows. Type one of these lines:
+
+    PAGE=http://localhost:8000/                            # scanning kiosk, on the computer that runs Keel
+    PAGE=http://localhost:8000/combo.html                  # the same, with the hallway display above it
+    PAGE=http://classroom.local:8000/display.html          # hallway display on its own computer
+    PAGE=http://classroom.local:8000/classboard.html       # Classboard on its own computer
+    PAGE=http://classroom.local:8000/                      # a second kiosk
+
+If `classroom.local` doesn't work on your network, use the Keel computer's IP address. A second kiosk that uses **Tap names** asks for a
+[pairing code](#student-names-and-paired-kiosks) the first time, and remembers it after that.
+
+**4. Create the service.** In the same window, still in the `keel` folder, paste this whole block. It fills in your user name, the folder and the page.
+
+    sudo tee /etc/systemd/system/cage-kiosk.service >/dev/null <<UNIT
+    [Unit]
+    Description=Keel page, full screen in Cage
+    After=systemd-user-sessions.service getty@tty1.service
+    Conflicts=getty@tty1.service
+
+    [Service]
+    User=$(id -un)
+    PAMName=login
+    TTYPath=/dev/tty1
+    StandardInput=tty
+    StandardOutput=journal
+    StandardError=journal
+    UtmpIdentifier=tty1
+    UtmpMode=user
+    TTYReset=yes
+    TTYVHangup=yes
+    TTYVTDisallocate=yes
+    Environment=XDG_SESSION_TYPE=wayland
+    Environment=LIBSEAT_BACKEND=logind
+    Environment=WLR_LIBINPUT_NO_DEVICES=1
+    ExecStart=/usr/bin/cage -- $(pwd)/deploy/kiosk.sh $PAGE
+    Restart=always
+    RestartSec=3
+
+    [Install]
+    WantedBy=multi-user.target
+    UNIT
+
+`WLR_LIBINPUT_NO_DEVICES=1` lets a display start with no keyboard, mouse or touchscreen attached. `deploy/kiosk.sh` waits for Keel to answer, so the
+computers can be turned on in any order, and reopens the browser if it closes.
+
+**5. Turn it on and restart.** The `set-default` line stops the desktop from starting, if there is one.
+
+    grep ExecStart /etc/systemd/system/cage-kiosk.service      # should end with your page
+    sudo systemctl daemon-reload
+    sudo systemctl enable cage-kiosk
+    sudo systemctl set-default multi-user.target
+    sudo reboot
+
+**Later on** (over SSH):
+
+| To… | Run |
+|---|---|
+| Show a different page | `sudo systemctl edit --full cage-kiosk`, change the address on the `ExecStart` line, then `sudo systemctl restart cage-kiosk` |
+| Reload the screen | `sudo systemctl restart cage-kiosk` |
+| See what went wrong | `journalctl -u cage-kiosk -b` |
+| Go back to the desktop | `sudo systemctl disable cage-kiosk`, `sudo systemctl set-default graphical.target`, then `sudo reboot` |
+
+**If something looks wrong:**
+
+- **The screen stays black:** the page probably isn't answering yet. Try `curl -I` with the page's address. If it answers, look at the log: "Could not activate session" means `polkitd` is missing.
+- **A mouse pointer sits in the middle of the screen:** unplug the mouse. Cage hides the pointer when there isn't one. Some wireless keyboards and scanners count as a mouse too.
+- **Scans do nothing:** the scanner has to be plugged into the computer showing the kiosk page. If you moved from CATSv3, turn its old services off ([how](#moving-from-catsv3-or-desoto)); its `cage-kiosk` has the same name, and step 4 replaces it.
+- **Two monitors on one computer:** Cage stretches the page across both. Put `-m last` after `/usr/bin/cage` to use one.
+
+Cage is not a lock. Someone with a keyboard can still close the page (it reopens in a few seconds) or use the browser's shortcuts, so leave only the scanner plugged in.
+
+Tried on a virtual PC running Ubuntu 24.04 with a simulated scanner, not yet on a Raspberry Pi.
+
 ### One tall screen: hallway display on top, kiosk underneath
 
 `combo.html` stacks the hallway display (top) and the kiosk (bottom) on one screen, so a single Pi and a single monitor do both
@@ -339,7 +436,7 @@ jobs. Point the kiosk browser at it instead of `/`:
     http://localhost:8000/combo.html?rotate=90           screen turned on its side (use rotate=270, or rotate=-90, if the picture is turned the wrong way)
     http://localhost:8000/combo.html?rotate=90&split=40  give the display 40% of the height (20 to 80)
 
-With the installer: `./deploy/pi-install.sh --split --rotate 90`. With the `cage` service, put that URL on the `ExecStart` line
+With the installer: `./deploy/pi-install.sh --split --rotate 90`. With [Cage](#full-screen-with-cage-no-desktop), put that URL on the `ExecStart` line
 in place of `http://localhost:8000/`. The page turns itself with CSS because `cage` cannot rotate a screen, and touch still lands
 on the right place. The display half is look-only (touches on it do nothing, so they can't take keyboard focus from the
 scanner), and scanner keystrokes are passed to the kiosk half whichever part has focus. The clock bar and status footer are
