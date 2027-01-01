@@ -10,7 +10,7 @@ until curl -fs -o /dev/null "$URL"; do sleep 2; done
 
 # Reopen the browser if it is closed or crashes.
 while true; do
-  "$BROWSER" "$URL" --kiosk --noerrdialogs --disable-infobars \
+  "$BROWSER" "$URL" --kiosk --no-first-run --noerrdialogs --disable-infobars \
     --disable-session-crashed-bubble --hide-crash-restore-bubble \
     --disable-pinch --overscroll-history-navigation=0 --disable-pull-to-refresh-effect \
     --password-store=basic --disable-features=Translate --check-for-update-interval=2592000 \
